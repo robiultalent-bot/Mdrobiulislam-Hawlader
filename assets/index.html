@@ -1143,7 +1143,7 @@ function suspendGame(){
   token++;pending=null;skipR=null;setWant(null);
   try{stopAmbient()}catch(e){}
   try{AC&&AC.suspend()}catch(e){}
-  show("খেলা থেমে আছে। চাইলে ওপরের ⚙ বোতাম থেকে সেটিংসে কণ্ঠের পিচ ও গতি বদলাতে পারো। আবার চালু করতে স্ক্রিনে দুবার ট্যাপ করো।");
+  show("খেলা থেমে আছে। কণ্ঠের পিচ, গতি বা হেডফোন বদলাতে চাইলে ফোনের ব্যাক দিয়ে হোমে গিয়ে সেটিংসে যাও। আবার চালু করতে স্ক্রিনে দুবার ট্যাপ করো।");
   $("pbtn").textContent="▶";$("vset").style.display="flex";if(window.__setBtn)__setBtn.style.display="block";
 }
 function resumeGame(){
@@ -1774,6 +1774,7 @@ const NOTICES=[ // এখানে নতুন নোটিশ লিখলে 
   #pnl .nt{width:100%;border-left:3px solid #f2b84b;background:#101733;border-radius:8px;padding:10px 12px}
   #pnl .nt b{display:block;font-size:16px;margin-bottom:4px}#pnl .nt i{display:block;font-size:11px;opacity:.6;margin-top:6px;font-style:normal}
   #pnl .sh{width:100%;font-size:13px;opacity:.8;margin-top:4px}
+  #menu,#setBtn,#pnl{display:none!important}
   #setBtn{display:none;position:fixed;top:10px;left:10px;z-index:5;font-size:18px;width:46px;height:46px;border-radius:50%;border:0;background:#2a3358;color:#fff;opacity:.9}
   `;
   document.head.appendChild(css);
@@ -1919,7 +1920,7 @@ const isTok=(v,h)=>{try{return v!==""&&HS("tok|"+v)===h}catch(e){return false}};
 
 /* ---------- পেজ কাঠামো ---------- */
 const app=$("lzApp");
-const mk=(id,title,body)=>`<section class="lzPg" id="pg_${id}" hidden><div class="lzBar"><button class="lzBtn s lzBack" aria-label="ব্যাক, আগের পেজে ফিরে যাও">← ব্যাক (Back)</button><h2>${title}</h2></div>${body}</section>`;
+const mk=(id,title,body)=>`<section class="lzPg" id="pg_${id}" hidden><div class="lzBar"><h2>${title}</h2></div>${body}</section>`;
 const vbtn=(t,i)=>`<div class="lzRow"><button class="lzBtn s" data-dict="${i}">🎤 ${t}</button></div>`;
 app.innerHTML=`
 <section class="lzPg" id="pg_home">
@@ -1940,6 +1941,7 @@ mk("settings","⚙ সেটিংস",`
 <input id="sPhone" type="tel" placeholder="ফোন নম্বর" autocomplete="off" aria-label="ফোন নম্বর">
 <div class="lzRow"><button class="lzBtn" id="sApply">✅ প্রয়োগ করো</button><button class="lzBtn s" id="sGen">📋 আমার অগ্রগতি কোড</button></div>
 <div id="sMsgs"></div></div>
+<div class="lzCard"><h3>🎧 হেডফোন</h3><div id="sHp"></div></div>
 <div class="lzCard"><h3>🔊 কণ্ঠ ও শব্দ</h3><div id="sVoice"></div></div>
 <div class="lzCard"><h3>🗑 অগ্রগতি</h3><div id="sReset"></div></div>
 <div id="lzLegacy" style="display:none"></div>`)+
@@ -1979,6 +1981,7 @@ $("fbWa").onclick=()=>{const t=fbText();if(t)openUrl("https://wa.me/"+WA+"?text=
  lg.appendChild($("lic"));lg.appendChild($("promo").parentNode);
  $("lic").querySelectorAll("*").forEach(x=>{});
  $("sMsgs").appendChild($("pmsg"));$("sMsgs").appendChild($("lcStat"));
+ $("sHp").appendChild($("hpbtn").parentNode);
  $("sVoice").appendChild($("vset"));$("sReset").appendChild($("reset").parentNode);
  $("sName").value=L("lom2_name","");$("sName").oninput=e=>{Sv("lom2_name",e.target.value.trim());paint()};
  $("sGmail").value=L("lom2_gmail","");$("sPhone").value=L("lom2_phone","");
