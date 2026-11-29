@@ -18,7 +18,10 @@ jobs:
           flutter-version: 3.24.5
       - name: Mark build number
         shell: bash
-        run: echo "window.__LOM_BUILD=${{ github.run_number }};" > assets/lombuild.js
+        run: |
+          echo "window.__LOM_BUILD=${{ github.run_number }};" > assets/lombuild.js
+          sed -i "s/^version:.*/version: 2.0.${{ github.run_number }}+${{ github.run_number }}/" pubspec.yaml
+          grep -n "^version" pubspec.yaml
       - name: Build
         shell: bash
         run: |
