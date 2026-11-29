@@ -36,7 +36,7 @@ function sayEn(t){
   try{const u=new SpeechSynthesisUtterance(t);u.lang="en-US";speechSynthesis.speak(u)}catch(e){}
   return Promise.resolve();
 }
-const sayW=function(t){return Promise.race([say(t),sleep(12000)])};
+const sayW=function(t){return Promise.race([say(t),sleep(8000)])};
 const sayEnW=function(t){return Promise.race([sayEn(t),sleep(15000)])};
 const setSt=function(id,t){const e=$(id);if(e)e.textContent=t};
 
@@ -155,20 +155,44 @@ const money=(function(){
     }};
 })();
 
-/* লেখা পড়া (ইংরেজি) */
+/* লেখা পড়া (ইংরেজি ও বাংলা) */
 const text=(function(){
-  let last="",lastT=0,gap=0;
-  return {id:"text",mask:1,
+  let last="",lastT=0,gap=0,bnWarn=0;
+  const BNRE=/[\u0980-\u09FF]/g;
+  function jacB(a,b){
+    const A=new Set(a.split(/\s+/).filter(Boolean)),Bw=new Set(b.split(/\s+/).filter(Boolean));
+    if(!A.size||!Bw.size)return 0;
+    let i=0;A.forEach(function(w){if(Bw.has(w))i++});
+    return i/(A.size+Bw.size-i);
+  }
+  function cleanBn(t){
+    return String(t||"").split(/\n+/).map(function(l){
+      return l.split(/\s+/).filter(function(w){return (w.match(BNRE)||[]).length>=2}).join(" ");
+    }).filter(function(l){return l.length>=3}).join(" ").replace(/\s+/g," ").trim();
+  }
+  return {id:"text",mask:1|64,
     reset:function(){last="";lastT=0;gap=0},
     tick:function(r){
       if(money.present)return null;
+      if(r.bnErr&&!bnWarn){bnWarn=1;return {p:9,t:"বাংলা লেখা পড়ার অংশ চালু হয়নি। কারণ: "+String(r.bnErr).slice(0,60),commit:function(){}}}
       const s=(r.lines||[]).join(" ").replace(/\s+/g," ").trim();
       const letters=(s.match(/[A-Za-z]/g)||[]).length;
-      if(letters<8){if(++gap>3)last="";return null}
-      gap=0;
-      if(last&&jac(s,last)>0.6)return null;
-      if(Date.now()-lastT<6000)return null;
-      return {p:5,pre:"লেখা আছে",t:s.slice(0,220),en:true,commit:function(){last=s;lastT=Date.now()}};
+      const bn=(r.bnc>=45)?cleanBn(r.bn):"";
+      const bl=(bn.match(BNRE)||[]).length;
+      if(letters>=8&&letters>=bl){
+        gap=0;
+        if(last&&jac(s,last)>0.6)return null;
+        if(Date.now()-lastT<6000)return null;
+        return {p:5,pre:"ইংরেজি লেখা আছে",t:s.slice(0,220),en:true,commit:function(){last=s;lastT=Date.now()}};
+      }
+      if(bl>=8){
+        gap=0;
+        if(last&&jacB(bn,last)>0.5)return null;
+        if(Date.now()-lastT<6000)return null;
+        return {p:5,pre:"বাংলা লেখা আছে",t:bn.slice(0,220),commit:function(){last=bn;lastT=Date.now()},go:async function(){await sayW("বাংলা লেখা আছে");await sayW(bn.slice(0,220))}};
+      }
+      if(letters<8&&bl<8){if(++gap>3)last=""}
+      return null;
     }};
 })();
 
@@ -235,12 +259,13 @@ const objs=(function(){
   return {id:"objs",mask:32,
     reset:function(){hist=[];sig="";lastT=0;OBJ_ON=0},
     tick:function(r){
+      if(r.objErr&&!window.__OBJERR){window.__OBJERR=1;return {p:9,t:"বস্তু চেনার অংশ চালু হয়নি। কারণ: "+String(r.objErr).slice(0,70),commit:function(){}}}
       if(!r.objs)return null;
       OBJ_ON=Date.now();
       const faces=(r.faces||[]).length,fr={};
       r.objs.forEach(function(o){
         const k=String(o.n).toLowerCase();
-        if(!OB[k]||o.c<0.6)return;
+        if(!OB[k]||o.c<0.5)return;
         if(k==="person"&&faces)return;
         const key=k+"|"+zone(o.x),m=Math.max(o.h||0,o.w||0);
         if(!fr[key]||fr[key]<m)fr[key]=m;
@@ -301,7 +326,52 @@ const scene=(function(){
       return {p:4,t:t,commit:function(){sig=k;lastT=Date.now();if(road&&t.indexOf("ছড়ি")>=0)roadT=Date.now()}};
     }};
 })();
-[money,text,barcode,person,objs,scene].forEach(X.register);
+
+/* বাধা: সামনে/ডানে/বামে কিছু থাকলে ছোট বার্তা ও বিপ-এর গতি */
+const OBST_SC={"wall":1,"fence":1,"door":1,"gate":1,"pole":1,"stairs":1,"furniture":1,"table":1,"chair":1,"couch":1,"bed":1,"brick":1,"tree":1,"building":1,"house":1};
+const obst=(function(){
+  let hist=[],sig="",lastT=0,clearT=0;
+  const zn=function(x){return x<0.35?"বামে":x>0.65?"ডানে":"সামনে"};
+  return {id:"obst",mask:32|16,
+    reset:function(){hist=[];sig="";lastT=0;clearT=0;beeper.set(0)},
+    tick:function(r){
+      const fr={};
+      (r.objs||[]).forEach(function(o){
+        if(o.c<0.4)return;
+        const m=Math.max(o.h||0,(o.w||0)*0.8);
+        if(m<0.3)return;
+        const z=zn(o.x);if(!fr[z]||fr[z]<m)fr[z]=m;
+      });
+      if(r.scene){
+        [["L","বামে"],["C","সামনে"],["R","ডানে"]].forEach(function(p){
+          ((r.scene[p[0]])||[]).forEach(function(it){
+            if(OBST_SC[String(it.t).toLowerCase()]&&it.c>0.8&&!fr[p[1]])fr[p[1]]=0.3;
+          });
+        });
+      }
+      hist.push(fr);if(hist.length>3)hist.shift();
+      const best={};
+      ["বামে","সামনে","ডানে"].forEach(function(z){
+        let c=0,mx=0;hist.forEach(function(h){if(h[z]){c++;mx=Math.max(mx,h[z])}});
+        if(c>=2)best[z]=mx;
+      });
+      const zs=Object.keys(best);
+      if(!zs.length){
+        beeper.set(0);
+        if(sig&&Date.now()-clearT>4000){sig="";clearT=Date.now()}
+        return null;
+      }
+      let mxz=zs[0];zs.forEach(function(z){if(best[z]>best[mxz])mxz=z});
+      const m=best[mxz],d=Math.max(0.5,Math.min(3,Math.round(0.6/Math.max(m,0.2)*2)/2));
+      beeper.set(d);
+      const lvl=m>0.6?"খুব কাছে":m>0.4?"কাছে":"দূরে";
+      const key=zs.sort().join(",")+"|"+lvl;
+      if(key===sig||Date.now()-lastT<2500||money.present)return null;
+      const t=(lvl==="খুব কাছে"?"থামুন! ":"")+zs.map(function(z){return z+" বাধা"}).join(", ")+", "+lvl;
+      return {p:lvl==="খুব কাছে"?9:7,t:t,commit:function(){sig=key;lastT=Date.now()}};
+    }};
+})();
+[money,text,barcode,person,objs,scene,obst].forEach(X.register);
 
 /* ---------- সেশন, কয়েন ও অ্যাড ---------- */
 const K_USED="lom_x_used",K_COINS="lom_x_coins";
@@ -358,7 +428,7 @@ async function startExplore(){
   }
   consume();paintInfo();
   const id=++S.id;S.active=true;S.pend=[];S.darkWarned=false;
-  [money,text,barcode,person,objs,scene].forEach(function(m){m.reset()});
+  [money,text,barcode,person,objs,scene,obst].forEach(function(m){m.reset()});
   beeper.ensure();setSt("xSt","ক্যামেরা চালু হচ্ছে...");
   try{await camOn()}catch(e){
     S.active=false;setSt("xSt","ক্যামেরা চালু হয়নি");
@@ -366,7 +436,7 @@ async function startExplore(){
   }
   if(id!==S.id){camOff();return}
   setSt("xSt","এক্সপ্লোর মোড চালু");
-  await sayW("এক্সপ্লোর মোড চালু। আমি সামনের টাকা, লেখা, বারকোড, মানুষ ও আশেপাশের জিনিস নিজে থেকেই জানাব। বন্ধ করতে বন্ধ বাটনে ডাবল ট্যাপ করুন।");
+  await sayW("এক্সপ্লোর মোড চালু। আমি সামনের টাকা, বাংলা ও ইংরেজি লেখা, বারকোড, মানুষ, বাধা ও আশেপাশের জিনিস নিজে থেকেই জানাব। বন্ধ করতে বন্ধ বাটনে ডাবল ট্যাপ করুন।");
   S.timer=setInterval(function(){lightTick(S)},4000);lightTick(S);
   await loop(id);
 }
@@ -379,9 +449,11 @@ async function loop(id){
     const f=grab(800);
     if(!f){await sleep(300);continue}
     let r=null;
-    try{r=await nat("scan",f,(++n%2)?mask:(mask&~16))}catch(e){
+    let mk=(++n%2)?mask:(mask&~16);if(n%3!==0)mk&=~64;
+    try{r=await Promise.race([nat("scan",f,mk),sleep(12000).then(function(){return {err:"timeout"}})])}catch(e){
       setSt("xSt","এই সংস্করণে সুবিধাটি নেই");say("ক্যামেরা বিশ্লেষণের সুবিধা এই সংস্করণে নেই।");break;
     }
+    if(r&&r.err&&!window.__SCANERR){window.__SCANERR=1;setSt("xSt","বিশ্লেষণ ত্রুটি: "+String(r.err).slice(0,60));say("ক্যামেরার ছবি বিশ্লেষণে সমস্যা হচ্ছে। কারণ: "+String(r.err).slice(0,60)+"। ডেভেলপারকে জানান।")}
     if(id!==S.id)break;
     let best=null;
     X.mods.forEach(function(m){

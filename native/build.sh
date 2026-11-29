@@ -3,7 +3,7 @@ L="$GITHUB_WORKSPACE/build.log"
 diag(){
   {
     echo "=== DIAG START ==="
-    grep -E "incompatible version of Kotlin|binary version of its metadata|What went wrong|Execution failed|RETRY|FALLBACK|Vision enabled|Video enabled|Video patch|injected|skipped|Model|^e: |error:|Could not resolve|minCompileSdk|minAgpVersion|Duplicate class|requires" "$L" 2>/dev/null | head -40 || true
+    grep -E "incompatible version of Kotlin|binary version of its metadata|What went wrong|Execution failed|RETRY|FALLBACK|Vision enabled|Bengali|Video enabled|Video patch|injected|skipped|Model|^e: |error:|Could not resolve|minCompileSdk|minAgpVersion|Duplicate class|requires" "$L" 2>/dev/null | head -40 || true
     echo "=== DIAG END ==="
   } | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}" || true
   return 0
@@ -60,6 +60,7 @@ echo "Native package: $PK  file: $MA" | tee -a "$L"
 ASSETS=android/app/src/main/assets
 mkdir -p "$ASSETS"
 strip_obj(){ sed -i -e '/\/\/OBJ-BEGIN/,/\/\/OBJ-END/d' -e '/\/\/OBJ1/d' -e '/mediapipe/d' "$1"; }
+strip_bn(){ sed -i -e '/\/\/BN-BEGIN/,/\/\/BN-END/d' -e '/\/\/BN1/d' "$1"; sed -i '/tesseract4android/d' "$GR"; }
 strip_mic(){ sed -i '/\/\/MIC/d' "$MD/MainActivity.kt"; rm -f "$MD/Mic.kt"; }
 strip_video(){ sed -i '/\/\/VID/d' "$MD/MainActivity.kt"; rm -f "$MD/VideoEngine.kt"; sed -i '/androidx.media3/d' "$GR"; }
 OBJ=0
@@ -89,12 +90,26 @@ s=re.sub(r'\nandroid\s*\{',lambda m:m.group(0)+add,s,count=1)
 open(p,"w",encoding="utf-8").write(s)
 NC_PY
 fi
+BN=0
+if [ -f native/Vision.kt ] && grep -q 'BN-BEGIN' native/Vision.kt; then
+  mkdir -p "$ASSETS/tessdata"
+  for U in "https://github.com/tesseract-ocr/tessdata_fast/raw/main/ben.traineddata" "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/ben.traineddata"; do
+    if curl -fsSL --retry 2 -m 120 -o "$ASSETS/tessdata/ben.traineddata" "$U" 2>>"$L" && [ "$(wc -c < "$ASSETS/tessdata/ben.traineddata")" -gt 500000 ]; then BN=1; echo "Bengali OCR data downloaded" | tee -a "$L"; break; fi
+    rm -f "$ASSETS/tessdata/ben.traineddata"
+  done
+  if [ "$BN" = "1" ]; then
+    case "$GR" in
+      *.kts) printf '\ndependencies {\n    implementation("cz.adaptech.tesseract4android:tesseract4android:4.7.0")\n}\n' >> "$GR";;
+      *) printf "\ndependencies {\n    implementation 'cz.adaptech.tesseract4android:tesseract4android:4.7.0'\n}\n" >> "$GR";;
+    esac
+  else echo "Bengali OCR data failed, Bengali reading off" | tee -a "$L"; fi
+fi
 cp assets/index.html "$ASSETS/index.html"
 [ -f native/shim.js ] && [ -f native/MainActivity.kt ] && [ -f native/AdHelper.kt ] || { echo "ERROR: native/ folder files missing (shim.js, MainActivity.kt, AdHelper.kt)" | tee -a "$L"; exit 1; }
 cp native/shim.js "$ASSETS/shim.js"
 sed -i '0,/<head>/s//<head><script src="shim.js"><\/script>/' "$ASSETS/index.html"
 grep -c 'shim.js' "$ASSETS/index.html" | tee -a "$L"
-for MODJS in lombuild.js soundscape.js ads.js explore.js video.js about.js assistant.js cargame_audio_a.js cargame_audio_b.js cargame_audio_d.js cargame_audio_e.js cargame_audio_f.js cargame_audio_g.js cargame_audio_h.js cargame_audio_c.js mayaplus.js lomcontact.js cargame.js; do
+for MODJS in lombuild.js ads.js explore.js video.js assistant.js cargame_audio_a.js cargame_audio_b.js cargame_audio_d.js cargame_audio_e.js cargame_audio_f.js cargame_audio_g.js cargame_audio_h.js cargame_audio_c.js mayaplus.js mayaplus2.js lomcontact.js cargame.js; do
   if [ -f "assets/$MODJS" ]; then
     cp "assets/$MODJS" "$ASSETS/$MODJS"
     python3 - "$ASSETS/index.html" "$MODJS" <<'SND_PY'
@@ -121,6 +136,7 @@ if [ -f native/Vision.kt ]; then
   cp native/Vision.kt "$MD/Vision.kt"
   sed -i "s/PKG_PLACEHOLDER/$PK/" "$MD/Vision.kt"
   [ "$OBJ" = "1" ] || strip_obj "$MD/Vision.kt"
+  [ "$BN" = "1" ] || strip_bn "$MD/Vision.kt"
   if python3 - "$MD/MainActivity.kt" <<'VIS_PY'
 import sys
 p=sys.argv[1]
@@ -197,8 +213,23 @@ allprojects { tasks.configureEach { t ->
   }
 } }
 LOM_INIT
-printf -- '-dontwarn javax.lang.model.**\n-dontwarn autovalue.shaded.**\n-dontwarn com.google.auto.value.**\n-dontwarn com.google.errorprone.annotations.**\n' > android/app/proguard-rules.pro
-python3 - "$GR" <<'LOM_PG'
+cat > android/app/proguard-rules.pro <<'LOM_RULES'
+-dontwarn javax.lang.model.**
+-dontwarn autovalue.shaded.**
+-dontwarn com.google.auto.value.**
+-dontwarn com.google.errorprone.annotations.**
+-dontwarn org.checkerframework.**
+-keep class com.google.mediapipe.** { *; }
+-keep class com.google.mlkit.** { *; }
+-keep class com.googlecode.tesseract.** { *; }
+-keep class com.google.android.gms.internal.mlkit_** { *; }
+-keep class com.google.protobuf.** { *; }
+-keep class androidx.media3.** { *; }
+-keep class com.blindtalent.light_of_mind.** { *; }
+-keepclasseswithmembernames class * { native <methods>; }
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+LOM_RULES
+python3 - "$GR" <<'LOM_PG' | tee -a "$L"
 import re,sys
 p=sys.argv[1]
 s=open(p,encoding="utf-8").read()
@@ -231,6 +262,12 @@ if ! flutter build apk --release --no-shrink --target-platform android-arm,andro
   if [ "$VED" = "1" ]; then
     echo "FALLBACK0: rebuilding without video editor" | tee -a "$L"
     strip_video
+    if flutter build apk --release --no-shrink --target-platform android-arm,android-arm64 -t "$M" 2>&1 | tee -a "$L"; then exit 0; fi
+  fi
+  if [ "$VIS" = "1" ] && [ "$BN" = "1" ]; then
+    echo "FALLBACKB: rebuilding without Bengali OCR" | tee -a "$L"
+    strip_bn "$MD/Vision.kt"
+    BN=0
     if flutter build apk --release --no-shrink --target-platform android-arm,android-arm64 -t "$M" 2>&1 | tee -a "$L"; then exit 0; fi
   fi
   if [ "$VIS" = "1" ] && [ "$OBJ" = "1" ]; then

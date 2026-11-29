@@ -16,6 +16,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
+import com.googlecode.tesseract.android.TessBaseAPI //BN1
 import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.tasks.core.BaseOptions
 import com.google.mediapipe.tasks.vision.core.RunningMode
@@ -40,6 +41,7 @@ class Vision(private val act: Activity, private val reply: (String, String) -> U
     //OBJ-BEGIN
     private var objDet: ObjectDetector? = null
     private var objTried = false
+    private var objErr = ""
 
     private fun getObjDet(): ObjectDetector? {
         if (objTried) return objDet
@@ -55,10 +57,42 @@ class Vision(private val act: Activity, private val reply: (String, String) -> U
             objDet = ObjectDetector.createFromOptions(act, opts)
         } catch (e: Throwable) {
             objDet = null
+            objErr = e.javaClass.simpleName + ": " + (e.message ?: "")
         }
         return objDet
     }
     //OBJ-END
+
+    //BN-BEGIN
+    private var tess: TessBaseAPI? = null
+    private var tessTried = false
+    private var tessErr = ""
+
+    private fun getTess(): TessBaseAPI? {
+        if (tessTried) return tess
+        tessTried = true
+        try {
+            val dir = java.io.File(act.filesDir, "tessdata")
+            dir.mkdirs()
+            val f = java.io.File(dir, "ben.traineddata")
+            if (!f.exists() || f.length() < 500000) {
+                act.assets.open("tessdata/ben.traineddata").use { i -> f.outputStream().use { o -> i.copyTo(o) } }
+            }
+            val api = TessBaseAPI()
+            if (!api.init(act.filesDir.absolutePath, "ben")) {
+                tessErr = "init failed"
+                api.recycle()
+                return null
+            }
+            api.setPageSegMode(TessBaseAPI.PageSegMode.PSM_AUTO)
+            tess = api
+        } catch (e: Throwable) {
+            tess = null
+            tessErr = e.javaClass.simpleName + ": " + (e.message ?: "")
+        }
+        return tess
+    }
+    //BN-END
 
     private val faceDet by lazy {
         FaceDetection.getClient(
@@ -158,17 +192,40 @@ class Vision(private val act: Activity, private val reply: (String, String) -> U
             reply(id, "{}")
             return
         }
-        val img = InputImage.fromBitmap(bmp, 0)
         val out = JSONObject()
+        var sent = false
+        val send = {
+            if (!sent) {
+                sent = true
+                reply(id, out.toString())
+            }
+        }
+        Handler(Looper.getMainLooper()).postDelayed({
+            if (!sent) {
+                try { out.put("err", "timeout") } catch (e: Throwable) {}
+                send()
+            }
+        }, 9000)
+        try {
+            scanInner(bmp, mask, out, send)
+        } catch (e: Throwable) {
+            try { out.put("err", e.javaClass.simpleName + ": " + (e.message ?: "")) } catch (x: Throwable) {}
+            send()
+        }
+    }
+
+    private fun scanInner(bmp: Bitmap, mask: Int, out: JSONObject, send: () -> Unit) {
+        val img = InputImage.fromBitmap(bmp, 0)
         var left = 0
         if (mask and 1 != 0) left++
         if (mask and 2 != 0) left++
         if (mask and 8 != 0) left++
         if (mask and 16 != 0) left++
         if (mask and 32 != 0) left++ //OBJ1
+        if (mask and 64 != 0) left++ //BN1
         val finish = {
             left--
-            if (left == 0) reply(id, out.toString())
+            if (left <= 0) send()
         }
         if (mask and 1 != 0) {
             recognizer.process(img)
@@ -248,14 +305,43 @@ class Vision(private val act: Activity, private val reply: (String, String) -> U
                         }
                     }
                 } catch (e: Throwable) {
+                    objErr = e.javaClass.simpleName + ": " + (e.message ?: "")
                 }
                 act.runOnUiThread {
+                    if (objErr.isNotEmpty()) out.put("objErr", objErr.take(160))
                     out.put("objs", arr)
                     finish()
                 }
             }.start()
         }
         //OBJ-END
+        //BN-BEGIN
+        if (mask and 64 != 0) {
+            Thread {
+                var txt = ""
+                var conf = 0
+                try {
+                    synchronized(this@Vision) {
+                        val t = getTess()
+                        if (t != null) {
+                            t.setImage(bmp)
+                            txt = t.utf8Text ?: ""
+                            conf = t.meanConfidence()
+                            t.clear()
+                        }
+                    }
+                } catch (e: Throwable) {
+                    tessErr = e.javaClass.simpleName + ": " + (e.message ?: "")
+                }
+                act.runOnUiThread {
+                    if (tessErr.isNotEmpty()) out.put("bnErr", tessErr.take(120))
+                    out.put("bn", txt)
+                    out.put("bnc", conf)
+                    finish()
+                }
+            }.start()
+        }
+        //BN-END
         if (mask and 16 != 0) {
             val zones = JSONObject()
             val keys = arrayOf("L", "C", "R")
