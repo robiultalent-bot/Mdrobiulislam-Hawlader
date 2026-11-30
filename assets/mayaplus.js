@@ -149,6 +149,7 @@ async function mpStory(p){
   else{tick();await speak(sc[4]);await award(1);await speak(`চেষ্টা করেছো, তাই ${star(1)} পেলে। পরের বার আরও ভালো করবে।`)}
 }
 
+try{window.__MP={award:award,lv:function(){return lvStars},S:S,rank:rankOf}}catch(e){}
 /* ---------- নিবন্ধন: নতুন ধরন, লেভেলের সঙ্গে মেলানো ---------- */
 MTYPE.mpCatch="mpcatch";MTYPE.mpQuiz="mpquiz";MTYPE.mpStory="mpstory";
 TASKS.mpcatch=mpCatch;TASKS.mpquiz=mpQuiz;TASKS.mpstory=mpStory;
@@ -210,11 +211,15 @@ window.breathCycle=async function(){
 };
 /* ৩. প্রকৃতির নানা শব্দ, কৃত্রিম নয় */
 function noiseBuf(sec,kind){
- const n=AC.sampleRate*sec|0,b=AC.createBuffer(2,n,AC.sampleRate);
- for(let c=0;c<2;c++){const d=b.getChannelData(c);let l=0,b0=0,b1=0,b2=0;
+ const n0=AC.sampleRate*sec|0,F=Math.min(n0>>2,AC.sampleRate*.4|0),n=n0+F,b=AC.createBuffer(2,n0,AC.sampleRate),B=AC.createBuffer(2,n,AC.sampleRate);
+ for(let c=0;c<2;c++){const d=B.getChannelData(c);let l=0,b0=0,b1=0,b2=0;
   for(let i=0;i<n;i++){const w=Math.random()*2-1;
    if(kind==="brown"){l=(l+.02*w)/1.02;d[i]=l*3.5}
    else{b0=.99765*b0+w*.099;b1=.963*b1+w*.2965;b2=.57*b2+w*1.05;d[i]=(b0+b1+b2+w*.18)*.12}}}
+ // লুপের জোড়ে ক্লিক এড়াতে শেষের অংশ মসৃণভাবে শুরুর সঙ্গে মেলানো
+ for(let c=0;c<2;c++){const r=B.getChannelData(c),o=b.getChannelData(c);
+  for(let i=0;i<n0;i++)o[i]=r[i];
+  for(let i=0;i<F;i++){const u=i/F;o[i]=r[i]*u+r[n0+i]*(1-u)}}
  return b;
 }
 function loopNoise(kind,sec,filt,fq,q,vol,pan,lfoHz,lfoDepth){
@@ -235,8 +240,8 @@ function bleep(t,fq,dur,vol,pan,type){
 }
 const SCENES=[
  {id:"rain",n:"বৃষ্টি",start(sec){const a=loopNoise("pink",sec,"highpass",900,.5,.10,0);const b=loopNoise("pink",sec,"lowpass",5500,.5,.05,0,.07,.4);
-   const iv=setInterval(()=>{const t=AC.currentTime;bleep(t,[2200+ri(1800),1500],.05,.035,Math.random()*2-1)},180);
-   return ()=>{clearInterval(iv);a.stop();b.stop()}},
+   let on=true,tm=0;const drip=()=>{if(!on)return;const t=AC.currentTime;bleep(t,[1500+ri(900),1100],.14,.012,Math.random()*1.4-.7);tm=setTimeout(drip,900+Math.random()*1800)};tm=setTimeout(drip,1200);
+   return ()=>{on=false;clearTimeout(tm);a.stop();b.stop()}},
   lines:["বাইরে নরম বৃষ্টি পড়ছে।","টিনের চালে টুপটাপ শব্দ হচ্ছে।","বৃষ্টির ফোঁটা পাতায় পাতায় গড়িয়ে পড়ছে।","তুমি শুকনো আর আরামে বসে আছো।","মাটির সোঁদা গন্ধ ভেসে আসছে।","বৃষ্টি আস্তে আস্তে শান্ত হয়ে আসছে।"]},
  {id:"sea",n:"সমুদ্র",start(sec){const a=loopNoise("brown",sec,"lowpass",650,.7,.20,-.2,.11,.9);const b=loopNoise("pink",sec,"bandpass",1800,.6,.035,.3,.09,.8);return ()=>{a.stop();b.stop()}},
   lines:["দূরে সমুদ্রের ঢেউ আসছে আর যাচ্ছে।","ঢেউ বালিতে এসে মিলিয়ে যাচ্ছে।","ঢেউয়ের সঙ্গে তোমার শ্বাসও ওঠানামা করছে।","নোনা হাওয়া মুখে লাগছে।","আকাশ বড় আর খোলা।","ঢেউ ধীরে ধীরে সব ভার ভাসিয়ে নিয়ে যাচ্ছে।"]},
@@ -245,8 +250,8 @@ const SCENES=[
    return ()=>{clearInterval(iv);a.stop()}},
   lines:["গাছের পাতায় হাওয়া খেলছে।","দূরে একটা পাখি ডাকছে।","গাছের ছায়ায় ঠান্ডা আর শান্ত।","পাতার ফাঁক দিয়ে নরম আলো আসছে।","মাটি আর ভেজা ঘাসের গন্ধ।","বনের নীরবতা তোমাকে ঘিরে আছে।"]},
  {id:"night",n:"রাতের গ্রাম",start(sec){const a=loopNoise("pink",sec,"lowpass",420,.7,.045,0,.04,.6);
-   const mk=(pan,hz,rate)=>{const o=AC.createOscillator(),g=AC.createGain(),p=AC.createStereoPanner(),l=AC.createOscillator(),lg=AC.createGain();o.frequency.value=hz;g.gain.value=0;p.pan.value=pan;l.type="square";l.frequency.value=rate;lg.gain.value=.012;l.connect(lg);lg.connect(g.gain);o.connect(g);g.connect(p);p.connect(bgm);o.start();l.start();return [o,g,p,l,lg]};
-   const c1=mk(-.6,4300,13+Math.random()*2),c2=mk(.6,4700,15+Math.random()*2);
+   const mk=(pan,hz,rate)=>{const o=AC.createOscillator(),g=AC.createGain(),p=AC.createStereoPanner(),l=AC.createOscillator(),lg=AC.createGain();o.frequency.value=hz;g.gain.value=.004;p.pan.value=pan;l.type="sine";l.frequency.value=rate;lg.gain.value=.004;l.connect(lg);lg.connect(g.gain);o.connect(g);g.connect(p);p.connect(bgm);o.start();l.start();return [o,g,p,l,lg]};
+   const c1=mk(-.6,3900,4.5+Math.random()),c2=mk(.6,4200,5.5+Math.random());
    return ()=>{[c1,c2].forEach(c=>{c.forEach(x=>{try{x.stop&&x.stop()}catch(e){}});kill(c)});a.stop()}},
   lines:["গ্রামে রাত নেমেছে, চারদিকে নিঝুম।","ঝিঁঝি পোকা মৃদু সুরে ডাকছে।","আকাশে অনেক তারা।","দূরে কোথাও একটা নৌকার শব্দ।","ঠান্ডা হাওয়া গায়ে লাগছে।","চারদিক শান্ত, তুমি নিরাপদ।"]},
  {id:"stream",n:"ঝরনা",start(sec){const a=loopNoise("pink",sec,"bandpass",1400,.8,.10,-.15,.23,.5);const b=loopNoise("pink",sec,"highpass",2500,.5,.035,.2,.31,.7);const c=loopNoise("brown",sec,"lowpass",300,.7,.08,0);return ()=>{a.stop();b.stop();c.stop()}},

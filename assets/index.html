@@ -495,14 +495,14 @@ function drone(f,dest,vol,type,lp){
 }
 function wind(vol){
   const s=AC.createBufferSource();s.buffer=noiseBuf();s.loop=true;
-  const b=AC.createBiquadFilter();b.type="lowpass";b.frequency.value=350;
-  const g=AC.createGain();g.gain.value=vol;s.connect(b);b.connect(g);g.connect(bL);s.start();amb.push({n:s,g});
+  const b=AC.createBiquadFilter();b.type="lowpass";b.frequency.value=520;
+  const g=AC.createGain();g.gain.value=vol*1.4+.02;s.connect(b);b.connect(g);g.connect(bgm);s.start();amb.push({n:s,g});
 }
 function bell(){ // ডান কান: আশার সুর
   const f=rnd([523.25,587.33,659.25,783.99,880]),t=AC.currentTime;
   tone(R,f,t,2.2,"sine",.25);tone(R,f*2,t,1.4,"sine",.08);tone(R,f*1.5,t+.25,1.8,"sine",.1);
 }
-function cricket(){const t=AC.currentTime;for(let i=0;i<3;i++)tone(L,4200,t+i*.12,.08,"square",.009)}
+function cricket(){const t=AC.currentTime;for(let i=0;i<3;i++)tone(L,3900,t+i*.16,.12,"sine",.012)}
 function darkPulse(){const t=AC.currentTime;tone(L,90,t,1.6,"sawtooth",.12);tone(L,95,t,1.6,"sawtooth",.1)} // বাম কান
 function chime(side,neutral){ // বাম = নিচু সুর, ডান = উঁচু সুর (হেডফোন না থাকলেও চেনা যায়)
   const pn=AC.createStereoPanner();pn.pan.value=P(side);pn.connect(master);
@@ -626,7 +626,7 @@ function thetaDeep(sec){ // থিটা (৬Hz) স্পন্দন + প্�
   amb.push({n:o,g:out});
   fxEnd(o,[o,o2,g2,trem,lfo,lg,lp,out,dl,fb]);
 }
-function birdSong(n,dur,force){ return; // পাখির শব্দ বন্ধ করা হয়েছে
+function birdSong(n,dur,force){
   // কয়েকটা পাখি, ডান↔বাম কানে ঘুরে ঘুরে মিষ্টি সুরে গান গায়
   if(!AC||!started||suspended)return;
   n=n||3+(Math.random()*2|0);dur=dur||6;
@@ -646,7 +646,7 @@ function birdSong(n,dur,force){ return; // পাখির শব্দ বন�
     };
     let s=t0;
     while(s<t0+len){
-      if(Math.random()<.3){ // দ্রুত কাকলি
+      if(Math.random()<.12){ // হালকা কাকলি (কম)
         const f=base*sc[Math.random()*sc.length|0],k=5+(Math.random()*4|0);
         for(let i=0;i<k;i++){note(i%2?f*1.06:f,s,.07,.07);s+=.075}
         s+=.25+Math.random()*.3;
