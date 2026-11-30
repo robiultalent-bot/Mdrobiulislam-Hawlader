@@ -16,6 +16,23 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: 3.24.5
+      - name: Restore signing key
+        uses: actions/cache@v4
+        with:
+          path: lom-sign
+          key: lom-signing-key-v1
+      - name: Create signing key if missing
+        shell: bash
+        run: |
+          if [ ! -f lom-sign/ks.jks ]; then
+            mkdir -p lom-sign
+            PW=$(openssl rand -hex 16)
+            keytool -genkeypair -keystore lom-sign/ks.jks -storetype JKS -alias lom -keyalg RSA -keysize 2048 -validity 36500 -storepass "$PW" -keypass "$PW" -dname "CN=Light of Mind, O=Blind Talent, C=BD"
+            echo "$PW" > lom-sign/pw.txt
+            echo "new signing key created"
+          else
+            echo "signing key restored from cache"
+          fi
       - name: Mark build number
         shell: bash
         run: |

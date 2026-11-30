@@ -112,7 +112,7 @@ async function gate(kind){
   const ads=adsMod();
   if(!ads)return true; // অ্যাড মডিউল না থাকলে আটকানো হবে না
   for(;;){
-    if(ads.coins>=cost){ads.setCoins(ads.coins-cost);return true}
+    if(ads.coins>=cost){ads.setCoins(ads.coins-cost);msg(bn(cost)+" কয়েন কাটা হয়েছে। বাকি "+bn(ads.coins)+"টা।",false);return true}
     msg(t("cost"+kind.charAt(0).toUpperCase()+kind.slice(1))+bn(cost)+t("coinNeed")+bn(ads.coins)+"টা। "+t("coinAsk"));
     await sleep(2200);
     msg(t("coinWatching"),false);

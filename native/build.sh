@@ -3,7 +3,7 @@ L="$GITHUB_WORKSPACE/build.log"
 diag(){
   {
     echo "=== DIAG START ==="
-    grep -E "incompatible version of Kotlin|binary version of its metadata|What went wrong|Execution failed|RETRY|FALLBACK|Vision enabled|Bengali|Video enabled|Video patch|injected|skipped|Model|^e: |error:|Could not resolve|minCompileSdk|minAgpVersion|Duplicate class|requires" "$L" 2>/dev/null | head -40 || true
+    grep -E "incompatible version of Kotlin|binary version of its metadata|What went wrong|Execution failed|RETRY|FALLBACK|Vision enabled|Bengali|signing|jitpack|Video enabled|Video patch|injected|skipped|Model|^e: |error:|Could not resolve|minCompileSdk|minAgpVersion|Duplicate class|requires" "$L" 2>/dev/null | head -40 || true
     echo "=== DIAG END ==="
   } | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}" || true
   return 0
@@ -99,8 +99,8 @@ if [ -f native/Vision.kt ] && grep -q 'BN-BEGIN' native/Vision.kt; then
   done
   if [ "$BN" = "1" ]; then
     case "$GR" in
-      *.kts) printf '\ndependencies {\n    implementation("cz.adaptech.tesseract4android:tesseract4android:4.7.0")\n}\n' >> "$GR";;
-      *) printf "\ndependencies {\n    implementation 'cz.adaptech.tesseract4android:tesseract4android:4.7.0'\n}\n" >> "$GR";;
+      *.kts) printf '\ndependencies {\n    implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")\n}\n' >> "$GR";;
+      *) printf "\ndependencies {\n    implementation 'cz.adaptech.tesseract4android:tesseract4android:4.9.0'\n}\n" >> "$GR";;
     esac
   else echo "Bengali OCR data failed, Bengali reading off" | tee -a "$L"; fi
 fi
@@ -219,6 +219,9 @@ cat > android/app/proguard-rules.pro <<'LOM_RULES'
 -dontwarn com.google.auto.value.**
 -dontwarn com.google.errorprone.annotations.**
 -dontwarn org.checkerframework.**
+-dontwarn com.google.mediapipe.**
+-dontwarn com.google.protobuf.**
+-ignorewarnings
 -keep class com.google.mediapipe.** { *; }
 -keep class com.google.mlkit.** { *; }
 -keep class com.googlecode.tesseract.** { *; }
@@ -242,8 +245,51 @@ if "proguard-rules.pro" not in s:
     else:
         print("proguard not added")
 LOM_PG
+LOMPW=""
+if [ -f lom-sign/ks.jks ] && [ -f lom-sign/pw.txt ]; then cp lom-sign/ks.jks android/app/lom-release.jks; LOMPW="$(cat lom-sign/pw.txt)"; echo "signing key found" | tee -a "$L"; else echo "signing key missing (debug key will be used)" | tee -a "$L"; fi
+export LOMPW
+python3 - "$GR" <<'LOM_SG' | tee -a "$L"
+import re,sys,os
+p=sys.argv[1];pw=os.environ.get("LOMPW","")
+s=open(p,encoding="utf-8").read()
+kts=p.endswith(".kts")
+if pw and "lom-release.jks" not in s:
+    if kts:
+        sc='signingConfigs {\n        create("lom") {\n            storeFile = file("lom-release.jks")\n            storePassword = "'+pw+'"\n            keyAlias = "lom"\n            keyPassword = "'+pw+'"\n        }\n    }\n    '
+        use='signingConfig = signingConfigs.getByName("lom")'
+    else:
+        sc="signingConfigs {\n        lom {\n            storeFile file('lom-release.jks')\n            storePassword '"+pw+"'\n            keyAlias 'lom'\n            keyPassword '"+pw+"'\n        }\n    }\n    "
+        use="signingConfig signingConfigs.lom"
+    n=re.sub(r'buildTypes\s*\{',lambda m:sc+m.group(0),s,count=1)
+    n2=re.sub(r'signingConfig\s*=?\s*signingConfigs\.(?:getByName\("debug"\)|debug)',use,n,count=1)
+    if n2==n:
+        n2=re.sub(r'(buildTypes\s*\{\s*(?:getByName\("release"\)|release)\s*\{)',lambda m:m.group(1)+"\n            "+use,n,count=1)
+    open(p,"w",encoding="utf-8").write(n2);print("signing config added")
+for f in ("android/build.gradle","android/build.gradle.kts"):
+    try:
+        t=open(f,encoding="utf-8").read()
+    except Exception:
+        continue
+    if "jitpack.io" not in t:
+        line='maven { url = uri("https://jitpack.io") }' if f.endswith(".kts") else "maven { url 'https://jitpack.io' }"
+        t2=re.sub(r'(allprojects\s*\{\s*repositories\s*\{)',lambda m:m.group(1)+"\n        "+line,t,count=1)
+        if t2!=t: open(f,"w",encoding="utf-8").write(t2);print("jitpack repo added")
+LOM_SG
 flutter pub get 2>&1 | tee -a "$L"
 if ! flutter build apk --release --no-shrink --target-platform android-arm,android-arm64 -t "$M" 2>&1 | tee -a "$L"; then
+  if [ "$BN" = "1" ] && tail -n 300 "$L" | grep -qi 'tesseract\|jitpack'; then
+    echo "FALLBACKB: rebuilding without Bengali OCR" | tee -a "$L"
+    strip_bn "$MD/Vision.kt"
+    BN=0
+    if flutter build apk --release --no-shrink --target-platform android-arm,android-arm64 -t "$M" 2>&1 | tee -a "$L"; then exit 0; fi
+  fi
+  if [ "$OBJ" = "1" ] && tail -n 300 "$L" | grep -qi 'mediapipe'; then
+    echo "FALLBACK1: rebuilding without object detection" | tee -a "$L"
+    strip_obj "$MD/Vision.kt"
+    sed -i '/mediapipe/d' "$GR"
+    OBJ=0
+    if flutter build apk --release --no-shrink --target-platform android-arm,android-arm64 -t "$M" 2>&1 | tee -a "$L"; then exit 0; fi
+  fi
   MV=$(grep -o 'binary version of its metadata is [0-9][0-9.]*' "$L" | head -1 | grep -o '[0-9][0-9.]*$' || true)
   if [ -n "$MV" ]; then
     KV=$(python3 -c "import sys;a=sys.argv[1].split('.');m=(int(a[0]),int(a[1]));print({(2,1):'2.1.20',(2,2):'2.2.20'}.get(m,'%d.%d.0'%m))" "$MV")
