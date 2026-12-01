@@ -629,7 +629,7 @@ function thetaDeep(sec){ // থিটা (৬Hz) স্পন্দন + প্�
 function birdSong(n,dur,force){
   // কয়েকটা পাখি, ডান↔বাম কানে ঘুরে ঘুরে মিষ্টি সুরে গান গায়
   if(!AC||!started||suspended)return;
-  n=n||3+(Math.random()*2|0);dur=dur||6;
+  n=Math.min(n||2,2);dur=dur||6; // সর্বোচ্চ ২টা পাখি: বেশি হলে 'কট কট' জট পাকায়
   if(!fxTry(dur*1.3+1))return; // অন্য কোনো বিশেষ শব্দ চললে এটা বাজবে না
   const reg=[2200,2700,3200,3800,2500],sc=[1,1.125,1.25,1.5,1.667,2];
   for(let b=0;b<n;b++){
@@ -640,20 +640,20 @@ function birdSong(n,dur,force){
       const o=AC.createOscillator(),h=AC.createOscillator(),g=AC.createGain(),hg=AC.createGain();
       o.type="sine";h.type="sine";o.frequency.setValueAtTime(f,s);h.frequency.setValueAtTime(f*2,s);
       if(glide){o.frequency.linearRampToValueAtTime(f*1.06,s+d*.7);h.frequency.linearRampToValueAtTime(f*2.12,s+d*.7)}
-      hg.gain.value=.12;g.gain.setValueAtTime(0,s);g.gain.linearRampToValueAtTime(v,s+.015);g.gain.exponentialRampToValueAtTime(.0001,s+d);
+      hg.gain.value=.12;g.gain.setValueAtTime(0,s);g.gain.linearRampToValueAtTime(v,s+.045);g.gain.exponentialRampToValueAtTime(.0001,s+d);
       o.connect(g);h.connect(hg);hg.connect(g);g.connect(pn);o.start(s);h.start(s);o.stop(s+d+.03);h.stop(s+d+.03);
       o.onended=()=>{try{o.disconnect();h.disconnect();hg.disconnect();g.disconnect()}catch(e){}};
     };
     let s=t0;
     while(s<t0+len){
-      if(Math.random()<.12){ // হালকা কাকলি (কম)
+      if(false){ // দ্রুত কাকলি বন্ধ: ধারাবাহিক টকটক শব্দ হয়
         const f=base*sc[Math.random()*sc.length|0],k=5+(Math.random()*4|0);
         for(let i=0;i<k;i++){note(i%2?f*1.06:f,s,.07,.07);s+=.075}
         s+=.25+Math.random()*.3;
       }else{ // সুরেলা শিস
         const k=2+(Math.random()*3|0);
-        for(let i=0;i<k;i++){note(base*sc[Math.random()*sc.length|0],s,.28+Math.random()*.15,.08,true);s+=.3+Math.random()*.15}
-        s+=.4+Math.random()*.7;
+        for(let i=0;i<k;i++){note(base*.8*sc[Math.random()*sc.length|0],s,.45+Math.random()*.25,.06,true);s+=.55+Math.random()*.25}
+        s+=.9+Math.random()*1.3;
       }
     }
     setTimeout(()=>{try{pn.disconnect()}catch(e){}},(t0-AC.currentTime+len+2.5)*1000);

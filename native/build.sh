@@ -109,7 +109,7 @@ cp assets/index.html "$ASSETS/index.html"
 cp native/shim.js "$ASSETS/shim.js"
 sed -i '0,/<head>/s//<head><script src="shim.js"><\/script>/' "$ASSETS/index.html"
 grep -c 'shim.js' "$ASSETS/index.html" | tee -a "$L"
-for MODJS in lombuild.js ads.js explore.js video.js assistant.js cargame_audio_a.js cargame_audio_b.js cargame_audio_d.js cargame_audio_e.js cargame_audio_f.js cargame_audio_g.js cargame_audio_h.js cargame_audio_c.js mayaplus.js mayaplus2.js lomcontact.js cargame.js; do
+for MODJS in lombuild.js ads.js explore.js video.js assistant.js cargame_audio_a.js cargame_audio_b.js cargame_audio_d.js cargame_audio_e.js cargame_audio_f.js cargame_audio_g.js cargame_audio_h.js cargame_audio_c.js mayaplus.js mayaplus2.js whatsnew.js lomcontact.js cargame.js; do
   if [ -f "assets/$MODJS" ]; then
     cp "assets/$MODJS" "$ASSETS/$MODJS"
     python3 - "$ASSETS/index.html" "$MODJS" <<'SND_PY'
