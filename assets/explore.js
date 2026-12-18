@@ -65,7 +65,12 @@ function grab(w0){
   if(!vid||!vid.videoWidth)return null;
   const w=Math.min(w0,vid.videoWidth),h=Math.round(vid.videoHeight*w/vid.videoWidth);
   const c=document.createElement("canvas");c.width=w;c.height=h;
-  c.getContext("2d").drawImage(vid,0,0,w,h);
+  const cx=c.getContext("2d");cx.drawImage(vid,0,0,w,h);
+  try{
+    const d=cx.getImageData(0,0,w,h).data;let sum=0,cnt=0;
+    for(let i=0;i<d.length;i+=64){sum+=d[i]*0.299+d[i+1]*0.587+d[i+2]*0.114;cnt++}
+    window.__LUMA=cnt?sum/cnt:-1;
+  }catch(e){window.__LUMA=-1}
   return c.toDataURL("image/jpeg",0.7).split(",")[1];
 }
 
@@ -73,23 +78,45 @@ function grab(w0){
 let torchOn=false,torchAuto=false,torchT=0;
 async function setTorch(on){
   let ok=false;
-  if(native()){try{ok=(await nat("torch",on))===true}catch(e){}}
-  if(!ok&&stream){try{await stream.getVideoTracks()[0].applyConstraints({advanced:[{torch:on}]});ok=true}catch(e){}}
+  /* ১) চালু ক্যামেরার ট্র্যাকে টর্চ (ক্যামেরা ব্যস্ত থাকলে এটাই কাজ করে) */
+  if(stream){
+    try{
+      const tr=stream.getVideoTracks()[0];
+      const cp=tr.getCapabilities?tr.getCapabilities():{};
+      if(!cp||cp.torch!==false){await tr.applyConstraints({advanced:[{torch:on}]});ok=true}
+    }catch(e){}
+  }
+  /* ২) না হলে নেটিভ */
+  if(!ok&&native()){try{ok=(await nat("torch",on))===true}catch(e){}}
   if(ok){torchOn=on;torchT=Date.now()}
   return ok;
 }
 async function getLux(){
   if(!native())return -1;
-  try{return Number(await nat("lux"))}catch(e){return -1}
+  try{const v=Number(await nat("lux"));return isNaN(v)?-1:v}catch(e){return -1}
+}
+/* আলোর মাত্রা: সেন্সর পেলে লাক্স, না পেলে ছবির উজ্জ্বলতা */
+function darkLevel(lux){
+  if(lux>=0)return lux<12?1:(lux>120?-1:0);
+  const l=window.__LUMA;
+  if(typeof l!=="number"||l<0)return 0;
+  return l<40?1:(l>95?-1:0);
 }
 async function lightTick(S){
-  const v=await getLux();if(v<0||!S.active)return;
-  if(v<12&&!torchOn){
-    if(await setTorch(true)){torchAuto=true;S.pend.push("আলো অনেক কম। টর্চ চালু করেছি।")}
-    else if(!S.darkWarned){S.darkWarned=true;S.pend.push("আলো অনেক কম।")}
-  }else if(v>120&&torchOn&&torchAuto&&Date.now()-torchT>20000){
-    await setTorch(false);torchAuto=false;S.pend.push("আলো এখন ঠিক আছে। টর্চ বন্ধ করেছি।");
-  }
+  if(!S.active)return;
+  const v=await getLux();
+  const dl=darkLevel(v);
+  if(dl>0&&!torchOn){
+    S.dark=true;
+    if(S.torchTries===undefined)S.torchTries=0;
+    if(S.torchTries<3){
+      S.torchTries++;
+      if(await setTorch(true)){torchAuto=true;S.pend.push("আলো অনেক কম। টর্চ চালু করেছি।")}
+      else if(S.torchTries===3&&!S.darkWarned){S.darkWarned=true;S.pend.push("আলো অনেক কম, কিন্তু টর্চ চালু হচ্ছে না। কোনো আলোর কাছে যান।")}
+    }
+  }else if(dl<0&&torchOn&&torchAuto&&Date.now()-torchT>20000){
+    await setTorch(false);torchAuto=false;S.torchTries=0;S.pend.push("আলো এখন ঠিক আছে। টর্চ বন্ধ করেছি।");
+  }else if(dl<=0){S.dark=false}
 }
 
 /* ---------- বাঁশির সুর: মানুষ যত কাছে, সুর তত উঁচু ও দ্রুত ---------- */
@@ -427,7 +454,7 @@ async function startExplore(){
     return;
   }
   consume();paintInfo();
-  const id=++S.id;S.active=true;S.pend=[];S.darkWarned=false;
+  const id=++S.id;S.active=true;S.pend=[];S.darkWarned=false;S.torchTries=0;S.dark=false;S.quiet=Date.now();
   [money,text,barcode,person,objs,scene,obst].forEach(function(m){m.reset()});
   beeper.ensure();setSt("xSt","ক্যামেরা চালু হচ্ছে...");
   try{await camOn()}catch(e){
@@ -460,8 +487,12 @@ async function loop(id){
       let c=null;try{c=m.tick(r||{})}catch(e){}
       if(c&&(!best||c.p>best.p))best=c;
     });
+    if(!best&&Date.now()-S.quiet>14000){
+      S.quiet=Date.now();
+      await sayW(S.dark?"অন্ধকার, তাই কিছু বোঝা যাচ্ছে না। আলো জ্বালান বা আলোর দিকে ঘুরুন।":"সামনে চেনার মতো কিছু পাচ্ছি না। ফোনটা একটু ধীরে নাড়ুন।");
+    }
     if(best){
-      best.commit();setSt("xSt",best.t.slice(0,80));
+      S.quiet=Date.now();best.commit();setSt("xSt",best.t.slice(0,80));
       if(best.go)await best.go();
       else if(best.en){await sayW(best.pre||"");await sayEnW(best.t)}
       else await sayW(best.t);

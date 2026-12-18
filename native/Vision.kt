@@ -325,7 +325,7 @@ class Vision(private val act: Activity, private val reply: (String, String) -> U
                         val t = getTess()
                         if (t != null) {
                             t.setImage(bmp)
-                            txt = t.utf8Text ?: ""
+                            txt = t.getUTF8Text() ?: ""
                             conf = t.meanConfidence()
                             t.clear()
                         }
