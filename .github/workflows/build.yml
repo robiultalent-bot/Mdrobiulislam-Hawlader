@@ -1,6 +1,8 @@
 name: Build APK
 on:
   push:
+    paths-ignore:
+      - "bot/**"
   workflow_dispatch:
 permissions:
   contents: write
