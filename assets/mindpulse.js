@@ -271,7 +271,27 @@ async function speakSeg(i){
   return true;
 }
 function stopSpeak(){spk++;if(ttsMode){ttsMode=false;try{window.flutter_inappwebview.callHandler("ttsStop")}catch(e){}}}
-function playSeg(i,resume){
+const BLOBS={};let loadTok=0;
+const FBLOG="https://sonicmind-72928-default-rtdb.firebaseio.com/blbd/news/applog.json";
+function dlog(stage,ok,info){
+  try{fetch(FBLOG,{method:"POST",body:JSON.stringify({t:Date.now(),st:stage,ok:!!ok,i:String(info==null?"":info).slice(0,160),b:window.__BUILD||0,n:navigator.onLine?1:0,tts:hasNativeTts()?1:0}),keepalive:true}).catch(function(){})}catch(e){}
+}
+async function fetchBlob(url,ms){
+  const ctl=typeof AbortController!=="undefined"?new AbortController():null;
+  const tm=setTimeout(function(){try{ctl&&ctl.abort()}catch(e){}},ms);
+  try{const r=await fetch(url,{signal:ctl?ctl.signal:undefined});if(!r.ok)throw new Error("http "+r.status);return await r.blob()}finally{clearTimeout(tm)}
+}
+async function srcFor(sg){
+  const key=(DATA?DATA.id:"x")+"|"+sg.key;
+  if(BLOBS[key])return BLOBS[key];
+  try{
+    const b=await fetchBlob(driveAlt(sg.audio),40000);
+    if(b.size>5000){const u=URL.createObjectURL(new Blob([b],{type:"audio/wav"}));BLOBS[key]=u;dlog("blob",true,b.size);return u}
+    dlog("blob",false,"small "+b.size);
+  }catch(e){dlog("blob",false,e)}
+  return null;
+}
+async function playSeg(i,resume){
   if(!DATA||!DATA.segments[i])return;
   const sg=DATA.segments[i];
   stopSpeak();
@@ -279,14 +299,23 @@ function playSeg(i,resume){
   if(!sg.audio){status("এই পর্বের অডিও এখন নেই। লেখাটা পড়ে নাও।");return}
   if(!isOpen(i)){showGate(i);return}
   hideGate();
-  if(cur!==i||!resume){cur=i;triedAlt=false;lastSrc=driveAlt(sg.audio);A.src=lastSrc;try{A.load()}catch(e){}}
+  const tok=++loadTok;
+  if(cur!==i||!resume||A.error||!A.src){
+    cur=i;triedAlt=false;playing=true;paintAll();musicStart(i===0);
+    status(sg.title+" লোড হচ্ছে, একটু অপেক্ষা করো…");
+    const u=await srcFor(sg);
+    if(tok!==loadTok)return;
+    lastSrc=u||driveAlt(sg.audio);
+    try{A.pause()}catch(e){}
+    A.src=lastSrc;try{A.load()}catch(e){}
+  }
   const pr=A.play();
   playing=true;paintAll();
   status(sg.title+" চলছে।");
   musicStart(i===0&&A.currentTime<1);
   const myTok=spk;clearTimeout(window.__mpWd);
-  window.__mpWd=setTimeout(function(){if(playing&&!ttsMode&&spk===myTok&&A.paused&&A.readyState<2&&hasNativeTts()&&sg.script){speakSeg(i)}},12000);
-  if(pr&&pr.catch)pr.catch(function(){playing=false;paintPlayer();musicFade(false);status("অডিও চালানো যায়নি। ইন্টারনেট দেখে আবার প্লে চাপো।")});
+  window.__mpWd=setTimeout(function(){if(playing&&!ttsMode&&spk===myTok&&A.paused&&A.readyState<2&&hasNativeTts()&&sg.script){dlog("watchdog",false,"no start 12s");speakSeg(i)}},12000);
+  if(pr&&pr.catch)pr.catch(function(e){dlog("play-reject",false,e);if(hasNativeTts()&&sg.script&&!ttsMode){speakSeg(i);return}playing=false;paintPlayer();musicFade(false);status("অডিও চালানো যায়নি। আবার প্লে চাপো।")});
 }
 function pauseAll(msg){
   stopSpeak();A.pause();playing=false;musicFade(false);paintPlayer();if(msg)status(msg);
@@ -304,6 +333,7 @@ function segEnded(){
   cur=cur;playing=false;paintAll();showGate(n,null,"play");
 }
 A.addEventListener("ended",segEnded);
+A.addEventListener("playing",function(){dlog("playing",true,"")});
 A.addEventListener("timeupdate",function(){
   if(seekDrag||!A.duration||!isFinite(A.duration))return;
   const p=Math.round(A.currentTime/A.duration*100);
@@ -312,6 +342,7 @@ A.addEventListener("timeupdate",function(){
 A.addEventListener("error",function(){
   if(!A.src)return;
   const sg=DATA&&DATA.segments[cur];
+  dlog("audio-error",false,"code "+(A.error?A.error.code:0)+" "+String(A.src).slice(0,40));
   if(sg&&!triedAlt&&sg.audio&&A.src!==sg.audio){triedAlt=true;A.src=sg.audio;try{A.load();A.play()}catch(e){}status("অন্য লিংকে চেষ্টা করা হচ্ছে।");return}
   if(hasNativeTts()&&sg&&sg.script){speakSeg(cur);return}
   playing=false;paintPlayer();musicFade(false);
