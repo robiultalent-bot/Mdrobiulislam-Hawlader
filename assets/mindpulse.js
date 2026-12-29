@@ -233,13 +233,18 @@ function showGate(i,announce,mode){
   status(announce||("পরের পর্ব "+sg.title+"। দুটো বোতাম আছে: "+sg.unlockButtonLabel+", আর পরে শুনুন।"));
   try{$("mpGateT").focus()}catch(e){}
 }
+function driveAlt(u){
+  const m=/[?&]id=([\w-]+)/.exec(String(u||""));
+  return m?"https://drive.usercontent.google.com/download?id="+m[1]+"&export=download&confirm=t":u;
+}
+let triedAlt=false,lastSrc="";
 function playSeg(i,resume){
   if(!DATA||!DATA.segments[i])return;
   const sg=DATA.segments[i];
   if(!sg.audio){status("এই পর্বের অডিও এখন নেই। লেখাটা পড়ে নাও।");return}
   if(!isOpen(i)){showGate(i);return}
   hideGate();
-  if(cur!==i||!resume){cur=i;A.src=sg.audio;try{A.load()}catch(e){}}
+  if(cur!==i||!resume){cur=i;triedAlt=false;lastSrc=driveAlt(sg.audio);A.src=lastSrc;try{A.load()}catch(e){}}
   const pr=A.play();
   playing=true;paintAll();
   status(sg.title+" চলছে।");
@@ -266,7 +271,14 @@ A.addEventListener("timeupdate",function(){
   const p=Math.round(A.currentTime/A.duration*100);
   const k=$("mpSeek");k.value=p;k.setAttribute("aria-valuetext",bn(Math.floor(A.currentTime))+" সেকেন্ড, মোট "+bn(Math.floor(A.duration))+" সেকেন্ডের মধ্যে");
 });
-A.addEventListener("error",function(){if(A.src){playing=false;paintPlayer();musicFade(false);status("অডিও লোড হয়নি। ইন্টারনেট ঠিক আছে কি না দেখো।")}});
+A.addEventListener("error",function(){
+  if(!A.src)return;
+  const sg=DATA&&DATA.segments[cur];
+  if(sg&&!triedAlt&&sg.audio&&A.src!==sg.audio){triedAlt=true;A.src=sg.audio;try{A.load();A.play()}catch(e){}status("অন্য লিংকে চেষ্টা করা হচ্ছে।");return}
+  playing=false;paintPlayer();musicFade(false);
+  const c=A.error?A.error.code:0;
+  status("অডিও লোড হয়নি (কোড "+bn(c)+")। ইন্টারনেট ঠিক আছে কি না দেখো, তারপর আবার প্লে চাপো। না হলে এই অংশ পড়ে নাও।");
+});
 $("mpSeek").addEventListener("input",function(e){seekDrag=true;if(A.duration&&isFinite(A.duration))A.currentTime=A.duration*Number(e.target.value)/100});
 $("mpSeek").addEventListener("change",function(){seekDrag=false});
 
