@@ -98,6 +98,39 @@ class MainActivity : Activity() {
                 tts?.stop()
                 resolve(id, "true")
             }
+            "fetchFile" -> {
+                val furl = args.optString(0, "")
+                val fkey = args.optString(1, "")
+                Thread {
+                    try {
+                        val dir = java.io.File(cacheDir, "mp")
+                        dir.mkdirs()
+                        val now = System.currentTimeMillis()
+                        dir.listFiles()?.forEach { old ->
+                            if (now - old.lastModified() > 2L * 24 * 3600 * 1000) old.delete()
+                        }
+                        val f = java.io.File(dir, fkey.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".wav")
+                        if (!f.exists() || f.length() < 5000L) {
+                            val conn = java.net.URL(furl).openConnection() as java.net.HttpURLConnection
+                            conn.connectTimeout = 20000
+                            conn.readTimeout = 60000
+                            conn.instanceFollowRedirects = true
+                            conn.connect()
+                            if (conn.responseCode != 200) throw Exception("http " + conn.responseCode)
+                            conn.inputStream.use { ins -> f.outputStream().use { out -> ins.copyTo(out) } }
+                            val head = ByteArray(4)
+                            f.inputStream().use { it.read(head) }
+                            if (String(head) != "RIFF") {
+                                f.delete()
+                                throw Exception("not wav")
+                            }
+                        }
+                        runOnUiThread { resolve(id, JSONObject.quote("file://" + f.absolutePath)) }
+                    } catch (e: Exception) {
+                        runOnUiThread { reject(id, e.toString()) }
+                    }
+                }.start()
+            }
             "adLoad" -> ads.load(if (args.isNull(0)) "" else args.optString(0, ""), id)
             "adShow" -> ads.show(id) {
                 try {

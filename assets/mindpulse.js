@@ -113,24 +113,58 @@ function tone(f,t0,dur,vol,type){
   gn.gain.setValueAtTime(0,t0);gn.gain.linearRampToValueAtTime(vol,t0+Math.min(1.2,dur/3));gn.gain.linearRampToValueAtTime(0,t0+dur);
   o.connect(lp);lp.connect(gn);gn.connect(M.master);o.start(t0);o.stop(t0+dur+.1);
 }
+function kindOf(i){
+  const sg=DATA&&DATA.segments[i];const k=sg?sg.key:"";
+  return k==="headlines"?"news":k==="sports"?"sport":k==="weather"?"air":"calm";
+}
+function tick(t0,vol,f){
+  const c=M.ctx,n=Math.floor(c.sampleRate*.05),b=c.createBuffer(1,n,c.sampleRate),d=b.getChannelData(0);
+  for(let k=0;k<n;k++)d[k]=(Math.random()*2-1)*(1-k/n);
+  const sr=c.createBufferSource(),gn=c.createGain(),hp=c.createBiquadFilter();hp.type="highpass";hp.frequency.value=f||6000;
+  sr.buffer=b;gn.gain.value=vol;sr.connect(hp);hp.connect(gn);gn.connect(M.master);sr.start(t0);
+}
+function kick(t0,vol){
+  const c=M.ctx,o=c.createOscillator(),gn=c.createGain();
+  o.frequency.setValueAtTime(140,t0);o.frequency.exponentialRampToValueAtTime(45,t0+.18);
+  gn.gain.setValueAtTime(vol,t0);gn.gain.exponentialRampToValueAtTime(.001,t0+.22);
+  o.connect(gn);gn.connect(M.master);o.start(t0);o.stop(t0+.25);
+}
+const SCALE=[0,2,4,7,9,12];
 function bar(){
   if(!M.running||!M.ctx)return;
-  const t=M.ctx.currentTime+.05,ch=CH[M.step%CH.length];M.step++;
-  ch.forEach(function(f,i){tone(f,t,4.4,.33-i*.05,"triangle")});
-  tone(ch[0]/2,t,4.4,.3,"sine");
-  for(let k=0;k<4;k++)tone(ch[k%3]*2,t+k,.9,.07,"sine");
+  const c=M.ctx,t=c.currentTime+.05,ch=CH[M.step%CH.length],kd=M.kind||"calm";M.step++;
+  if(kd==="news"){
+    /* শিরোনাম: উজ্জ্বল, গতিময় নিউজরুম ছন্দ */
+    tone(ch[0]/2,t,1.9,.30,"sine");
+    for(let k=0;k<8;k++)tone(ch[k%3]*(k%2?4:2),t+k*.25,.3,.13,"triangle");
+    kick(t,.5);kick(t+1,.4);tick(t+.5,.10);tick(t+1.5,.10);
+  }else if(kd==="sport"){
+    /* খেলা: দ্রুত তাল */
+    for(let k=0;k<4;k++){kick(t+k*.5,.55);tick(t+k*.5+.25,.13,7000)}
+    tone(ch[0],t,.4,.22,"square");tone(ch[2],t+1,.4,.20,"square");tone(ch[1],t+1.5,.4,.2,"square");
+    if(M.step%2===0)[0,1,2].forEach(function(k){tone(ch[k]*2,t,1.8,.10,"sawtooth")});
+  }else if(kd==="air"){
+    /* আবহাওয়া: হালকা, হাওয়ার মতো */
+    if(M.step%2===0){ch.forEach(function(f){tone(f,t,3.8,.16,"sine")});for(let k=0;k<3;k++)tone(ch[k]*4,t+k*1.2,1.4,.05,"sine")}
+  }else{
+    /* বিস্তারিত: একটু বাজনা, তারপর নীরবতা */
+    if(M.step%2===0){ch.forEach(function(f,k){tone(f,t,4.6,.20-k*.03,"triangle")});tone(ch[0]/2,t,4.6,.2,"sine")}
+  }
 }
-function jingle(){
+function jingle(kd){
   if(!M.ctx)return;
-  const t=M.ctx.currentTime+.05;[523.25,659.25,783.99,1046.5].forEach(function(f,i){tone(f,t+i*.28,1.1,.28,"sine")});
+  const t=M.ctx.currentTime+.05;
+  if(kd==="news"){[392,523.25,659.25,783.99,1046.5,1318.5].forEach(function(f,i){tone(f,t+i*.16,.9,.30,"triangle")});[261.63,329.63,392].forEach(function(f){tone(f,t+.9,2,.25,"triangle")});kick(t+.9,.6);tick(t+.9,.2)}
+  else[523.25,659.25,783.99].forEach(function(f,i){tone(f,t+i*.3,1.2,.22,"sine")});
 }
-function musicStart(withJingle){
+function musicStart(withJingle,kind){
   if(!M.on)return;const c=mCtx();if(!c)return;
   try{c.resume&&c.resume()}catch(e){}
-  if(M.running){M.master.gain.cancelScheduledValues(c.currentTime);M.master.gain.linearRampToValueAtTime(MUSIC_GAIN,c.currentTime+.8);return}
-  M.running=true;M.master.gain.cancelScheduledValues(c.currentTime);M.master.gain.setValueAtTime(0,c.currentTime);M.master.gain.linearRampToValueAtTime(MUSIC_GAIN,c.currentTime+1.5);
-  if(withJingle)jingle();
-  bar();M.timer=setInterval(bar,4000);
+  const kd=kind||M.kind||"calm";
+  if(M.running&&M.kind===kd){M.master.gain.cancelScheduledValues(c.currentTime);M.master.gain.linearRampToValueAtTime(MUSIC_GAIN,c.currentTime+.8);return}
+  clearInterval(M.timer);M.kind=kd;M.running=true;M.master.gain.cancelScheduledValues(c.currentTime);M.master.gain.setValueAtTime(0,c.currentTime);M.master.gain.linearRampToValueAtTime(MUSIC_GAIN,c.currentTime+(withJingle?.3:1.5));
+  if(withJingle)jingle(kd);
+  bar();M.timer=setInterval(bar,kd==="news"?2000:kd==="sport"?2000:4000);
 }
 function musicFade(stop){
   const c=M.ctx;if(!c||!M.master)return;
@@ -258,7 +292,7 @@ function chunks(t){
 async function speakSeg(i){
   const sg=DATA&&DATA.segments[i];if(!sg||!sg.script||!hasNativeTts())return false;
   const tok=++spk;ttsMode=true;cur=i;playing=true;A.pause();
-  paintAll();musicStart(i===0);
+  paintAll();musicStart(i===0,kindOf(i));
   status("ফোনের কণ্ঠে পড়ে শোনানো হচ্ছে: "+sg.title);
   const cs=chunks(sg.script);
   try{
@@ -284,6 +318,13 @@ async function fetchBlob(url,ms){
 async function srcFor(sg){
   const key=(DATA?DATA.id:"x")+"|"+sg.key;
   if(BLOBS[key])return BLOBS[key];
+  if(hasNativeTts()){
+    try{
+      const f=await Promise.race([window.flutter_inappwebview.callHandler("fetchFile",driveAlt(sg.audio),key),new Promise(function(_,rj){setTimeout(function(){rj(new Error("timeout"))},90000)})]);
+      if(f&&String(f).indexOf("file://")===0){BLOBS[key]=f;dlog("native-file",true,f);return f}
+      dlog("native-file",false,"bad "+f);
+    }catch(e){dlog("native-file",false,e)}
+  }
   try{
     const b=await fetchBlob(driveAlt(sg.audio),40000);
     if(b.size>5000){const u=URL.createObjectURL(new Blob([b],{type:"audio/wav"}));BLOBS[key]=u;dlog("blob",true,b.size);return u}
@@ -301,7 +342,7 @@ async function playSeg(i,resume){
   hideGate();
   const tok=++loadTok;
   if(cur!==i||!resume||A.error||!A.src){
-    cur=i;triedAlt=false;playing=true;paintAll();musicStart(i===0);
+    cur=i;triedAlt=false;playing=true;paintAll();musicStart(i===0,kindOf(i));
     status(sg.title+" লোড হচ্ছে, একটু অপেক্ষা করো…");
     const u=await srcFor(sg);
     if(tok!==loadTok)return;
@@ -312,7 +353,7 @@ async function playSeg(i,resume){
   const pr=A.play();
   playing=true;paintAll();
   status(sg.title+" চলছে।");
-  musicStart(i===0&&A.currentTime<1);
+  musicStart(i===0&&A.currentTime<1,kindOf(i));
   const myTok=spk;clearTimeout(window.__mpWd);
   window.__mpWd=setTimeout(function(){if(playing&&!ttsMode&&spk===myTok&&A.paused&&A.readyState<2&&hasNativeTts()&&sg.script){dlog("watchdog",false,"no start 12s");speakSeg(i)}},12000);
   if(pr&&pr.catch)pr.catch(function(e){dlog("play-reject",false,e);if(hasNativeTts()&&sg.script&&!ttsMode){speakSeg(i);return}playing=false;paintPlayer();musicFade(false);status("অডিও চালানো যায়নি। আবার প্লে চাপো।")});
@@ -422,7 +463,7 @@ $("mpFwd").onclick=function(){if(A.src&&A.duration){A.currentTime=Math.min(A.dur
 $("mpBm").onclick=function(){if(cur>=0)toggleBm(cur);else status("আগে কোনো পর্ব চালাও।")};
 $("mpMusic").onclick=function(){
   M.on=!M.on;s_("mp_music",M.on);paintMusic();
-  if(M.on){if(playing)musicStart(false);status("ব্যাকগ্রাউন্ড মিউজিক চালু।")}
+  if(M.on){if(playing)musicStart(false,kindOf(cur));status("ব্যাকগ্রাউন্ড মিউজিক চালু।")}
   else{musicFade(true);status("ব্যাকগ্রাউন্ড মিউজিক বন্ধ।")}
 };
 $("mpReadX").onclick=function(){hideRead();status("পড়া বন্ধ করা হয়েছে।")};
