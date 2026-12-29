@@ -17,6 +17,8 @@ const REFRESH_MS=20*60*1000;
 const MUSIC_GAIN=0.11;   /* ব্যাকগ্রাউন্ড মিউজিকের ভলিউম (১১%) */
 
 const BN="০১২৩৪৫৬৭৮৯";
+const ICO={headlines:["📰","#f2b84b"],national:["🇧🇩","#2ecc71"],international:["🌍","#4aa3ff"],business:["💼","#c58bff"],sports:["⚽","#ff8a4a"],weather:["⛅","#58d3ff"],tech:["💻","#7d8bff"],science:["🔬","#4ae0c0"],health:["🩺","#ff6b8a"]};
+const ALLOW_WITHOUT_AD=true; /* বিজ্ঞাপন একেবারেই না পাওয়া গেলে অংশটা খুলে দেওয়া হবে, যেন ব্যবহারকারী আটকে না যায় */
 const bn=function(n){return String(n).replace(/\d/g,function(d){return BN[d]})};
 const esc=function(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]})};
 const g=function(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}};
@@ -26,23 +28,31 @@ const s_=function(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
 const FILTERS=[["all","সব"],["headlines","শিরোনাম"],["national","জাতীয়"],["international","আন্তর্জাতিক"],["business","ব্যবসা"],["sports","খেলা"],["weather","আবহাওয়া"],["tech","প্রযুক্তি"],["science","বিজ্ঞান"],["health","স্বাস্থ্য ও চিকিৎসা"],["bm","বুকমার্ক"],["later","পরে শুনুন"]];
 const css=document.createElement("style");
 css.textContent=
-"#pg_news .mpBtn{font:inherit;font-size:15px;font-weight:700;border:2px solid #f2b84b;border-radius:12px;padding:12px 14px;background:#f2b84b;color:#241a04;min-height:48px}"+
-"#pg_news .mpBtn.s{background:transparent;color:#f2b84b}"+
+"#pg_news{--mpA:#f2b84b;--mpBg:#141b38;--mpBg2:#1b2447}"+
+"#pg_news .mpBtn{font:inherit;font-size:15px;font-weight:700;border:2px solid #f2b84b;border-radius:14px;padding:12px 16px;background:linear-gradient(180deg,#ffd778,#f2b84b);color:#241a04;min-height:48px;box-shadow:0 2px 6px rgba(0,0,0,.35)}"+
+"#pg_news .mpBtn.s{background:transparent;color:#f2b84b;box-shadow:none}"+
 "#pg_news .mpBtn[aria-pressed=true]{background:#f2b84b;color:#241a04;box-shadow:0 0 0 3px #fff}"+
 "#pg_news .mpBtn[disabled]{opacity:.55}"+
 "#pg_news button:focus-visible,#pg_news input:focus-visible{outline:3px solid #fff;outline-offset:2px}"+
-"#pg_news .mpGate{border:2px solid #f2b84b;background:#1b2447}"+
+"#pg_news .lzCard{background:var(--mpBg);border:1px solid #2c3766;border-radius:18px;padding:14px;margin:10px 0;box-shadow:0 4px 14px rgba(0,0,0,.35)}"+
+"#pg_news .mpHero{background:linear-gradient(135deg,#27346b,#141b38 70%);border:1px solid #f2b84b;text-align:center}"+
+"#pg_news .mpHero h3{font-size:20px;color:#ffd778}"+
+"#pg_news .mpGate{border:2px solid #f2b84b;background:var(--mpBg2)}"+
 "#pg_news h3{margin:0 0 6px;font-size:17px;color:#f4efe0}"+
 "#pg_news p{margin:6px 0;line-height:1.7;color:#e4e9f7;font-size:14px}"+
-"#pg_news .mpTag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:10px;background:#2a3358;color:#ffd778;margin-inline-end:6px}"+
-"#pg_news input[type=range]{width:100%;min-height:36px}"+
-"#pg_news .mpNow{border-color:#6ea8ff}";
+"#pg_news .mpTag{display:inline-block;font-size:12px;padding:3px 9px;border-radius:12px;background:#2a3358;color:#ffd778;margin-inline-end:6px}"+
+"#pg_news .mpIco{display:inline-block;width:34px;height:34px;line-height:34px;text-align:center;border-radius:50%;background:#2a3358;margin-inline-end:8px;font-size:18px;vertical-align:middle}"+
+"#pg_news input[type=range]{width:100%;min-height:36px;accent-color:#f2b84b}"+
+"#pg_news #mpFilters{overflow-x:auto;flex-wrap:nowrap;padding-bottom:6px}"+
+"#pg_news #mpFilters .mpBtn{white-space:nowrap;padding:8px 14px;min-height:44px}"+
+"#pg_news .mpNow{border-color:#6ea8ff;box-shadow:0 0 0 2px #6ea8ff55}"+
+"#pg_news #mpReadB p{font-size:16px;line-height:1.9}";
 document.head.appendChild(css);
 
 app.insertAdjacentHTML("beforeend",
 '<section class="lzPg" id="pg_news" hidden aria-label="মাইন্ডপালস নিউজ">'+
  '<div class="lzBar"><button class="lzBtn s lzBack" aria-label="ব্যাক, আগের পেজে ফিরে যাও">← ব্যাক (Back)</button><h2>📰 মাইন্ডপালস নিউজ</h2></div>'+
- '<div class="lzCard" id="mpHead"><h3 id="mpEd">বুলেটিন লোড হচ্ছে…</h3><p id="mpMeta"></p>'+
+ '<div class="lzCard mpHero" id="mpHead"><h3 id="mpEd">বুলেটিন লোড হচ্ছে…</h3><p id="mpMeta"></p>'+
   '<div class="lzRow"><button class="mpBtn s" id="mpRefresh" aria-label="নতুন বুলেটিন আছে কি না দেখো">🔄 নতুন খবর দেখো</button></div></div>'+
  '<div class="lzCard mpNow" id="mpPlayer" role="group" aria-label="অডিও প্লেয়ার">'+
   '<h3 id="mpNowT">কিছু চলছে না</h3>'+
@@ -191,8 +201,9 @@ function paintList(){
     else if(filter!=="all"&&filter!==sg.key)return;
     const open=sg.free||un.indexOf(sg.key)>=0;
     const isBm=bms().some(function(b){return b.id===DATA.id&&b.key===sg.key});
-    h+='<article class="lzCard'+(i===cur?' mpNow':'')+'" aria-label="'+esc(sg.title)+'">'+
-      '<h3>'+esc(sg.title)+'</h3>'+
+    const ic=ICO[sg.key]||["📰","#f2b84b"];
+    h+='<article class="lzCard'+(i===cur?' mpNow':'')+'" aria-label="'+esc(sg.title)+'" style="border-inline-start:6px solid '+ic[1]+'">'+
+      '<h3><span class="mpIco" aria-hidden="true">'+ic[0]+'</span>'+esc(sg.title)+'</h3>'+
       '<p><span class="mpTag">'+esc(sg.cat)+'</span>'+(open?'<span class="mpTag">খোলা</span>':'<span class="mpTag">🔒 বন্ধ</span>')+(lt.indexOf(sg.key)>=0?'<span class="mpTag">পরে শুনবো</span>':"")+'</p>'+
       (sg.summary?'<p>'+esc(sg.summary)+'</p>':"")+
       (sg.sources?'<p class="lzSm">সূত্র: '+esc(sg.sources)+'</p>':"")+
@@ -237,10 +248,34 @@ function driveAlt(u){
   const m=/[?&]id=([\w-]+)/.exec(String(u||""));
   return m?"https://drive.usercontent.google.com/download?id="+m[1]+"&export=download&confirm=t":u;
 }
-let triedAlt=false,lastSrc="";
+let triedAlt=false,lastSrc="",ttsMode=false,spk=0;
+function hasNativeTts(){try{return !!(window.flutter_inappwebview&&window.flutter_inappwebview.callHandler)}catch(e){return false}}
+function chunks(t){
+  const parts=String(t||"").replace(/\s+/g," ").split(/(?<=[।.?!])\s+/),out=[];let cu="";
+  parts.forEach(function(x){if((cu+" "+x).length>350&&cu){out.push(cu);cu=x}else cu=(cu?cu+" ":"")+x});
+  if(cu)out.push(cu);return out;
+}
+async function speakSeg(i){
+  const sg=DATA&&DATA.segments[i];if(!sg||!sg.script||!hasNativeTts())return false;
+  const tok=++spk;ttsMode=true;cur=i;playing=true;A.pause();
+  paintAll();musicStart(i===0);
+  status("ফোনের কণ্ঠে পড়ে শোনানো হচ্ছে: "+sg.title);
+  const cs=chunks(sg.script);
+  try{
+    for(let k=0;k<cs.length;k++){
+      if(tok!==spk)return true;
+      await window.flutter_inappwebview.callHandler("ttsSpeak",{text:cs[k],lang:"bn-BD",rate:0.5,pitch:1.0,volume:1.0});
+    }
+  }catch(e){if(tok===spk){ttsMode=false;playing=false;paintPlayer();musicFade(false);status("ফোনের কণ্ঠেও পড়া যায়নি। অংশটা লেখা আকারে পড়ে নাও।")}return false}
+  if(tok===spk){ttsMode=false;segEnded()}
+  return true;
+}
+function stopSpeak(){spk++;if(ttsMode){ttsMode=false;try{window.flutter_inappwebview.callHandler("ttsStop")}catch(e){}}}
 function playSeg(i,resume){
   if(!DATA||!DATA.segments[i])return;
   const sg=DATA.segments[i];
+  stopSpeak();
+  if(!sg.audio&&sg.script&&hasNativeTts()&&isOpen(i)){speakSeg(i);return}
   if(!sg.audio){status("এই পর্বের অডিও এখন নেই। লেখাটা পড়ে নাও।");return}
   if(!isOpen(i)){showGate(i);return}
   hideGate();
@@ -249,23 +284,26 @@ function playSeg(i,resume){
   playing=true;paintAll();
   status(sg.title+" চলছে।");
   musicStart(i===0&&A.currentTime<1);
+  const myTok=spk;clearTimeout(window.__mpWd);
+  window.__mpWd=setTimeout(function(){if(playing&&!ttsMode&&spk===myTok&&A.paused&&A.readyState<2&&hasNativeTts()&&sg.script){speakSeg(i)}},12000);
   if(pr&&pr.catch)pr.catch(function(){playing=false;paintPlayer();musicFade(false);status("অডিও চালানো যায়নি। ইন্টারনেট দেখে আবার প্লে চাপো।")});
 }
 function pauseAll(msg){
-  A.pause();playing=false;musicFade(false);paintPlayer();if(msg)status(msg);
+  stopSpeak();A.pause();playing=false;musicFade(false);paintPlayer();if(msg)status(msg);
 }
 function nextOpenAfter(i){
   for(let k=i+1;k<DATA.segments.length;k++){if(hasAudio(k))return k}
   return -1;
 }
-A.addEventListener("ended",function(){
+function segEnded(){
   if(!DATA)return;
   const n=nextOpenAfter(cur);
   if(n<0){playing=false;musicFade(true);paintPlayer();status("আজকের বুলেটিন শেষ। শুনে ভালো লাগলে বুকমার্ক করে রাখতে পারো।");return}
   if(isOpen(n)){playSeg(n);return}
   /* কখনো পর্ব চলার মাঝখানে অ্যাড নয়। শুধু পর্ব শেষ হলে বোতাম দেখানো হয় */
   cur=cur;playing=false;paintAll();showGate(n,null,"play");
-});
+}
+A.addEventListener("ended",segEnded);
 A.addEventListener("timeupdate",function(){
   if(seekDrag||!A.duration||!isFinite(A.duration))return;
   const p=Math.round(A.currentTime/A.duration*100);
@@ -275,6 +313,7 @@ A.addEventListener("error",function(){
   if(!A.src)return;
   const sg=DATA&&DATA.segments[cur];
   if(sg&&!triedAlt&&sg.audio&&A.src!==sg.audio){triedAlt=true;A.src=sg.audio;try{A.load();A.play()}catch(e){}status("অন্য লিংকে চেষ্টা করা হচ্ছে।");return}
+  if(hasNativeTts()&&sg&&sg.script){speakSeg(cur);return}
   playing=false;paintPlayer();musicFade(false);
   const c=A.error?A.error.code:0;
   status("অডিও লোড হয়নি (কোড "+bn(c)+")। ইন্টারনেট ঠিক আছে কি না দেখো, তারপর আবার প্লে চাপো। না হলে এই অংশ পড়ে নাও।");
@@ -291,14 +330,22 @@ function showRead(i){
   try{$("mpReadT").focus()}catch(e){}
 }
 function hideRead(){$("mpRead").hidden=true}
+function adUnavailable(){try{const st=JSON.parse(localStorage.getItem("lom_adstat")||"{}");return !!st.lastErr}catch(e){return false}}
 async function unlockAndPlay(i){
   const sg=DATA&&DATA.segments[i];if(!sg)return;
   const ads=window.__LOM_ADS;
-  if(!ads||typeof ads.watch!=="function"){status("বিজ্ঞাপন এখন পাওয়া যাচ্ছে না। একটু পরে আবার চেষ্টা করো।");return}
+  if(!ads||typeof ads.watch!=="function"){
+    if(ALLOW_WITHOUT_AD){const l=unlocked();if(l.indexOf(sg.key)<0){l.push(sg.key);s_(unlockKey(),l)}hideGate();status("বিজ্ঞাপন এখন নেই, তাই "+sg.title+" বিনা বিজ্ঞাপনে খুলে দেওয়া হলো।");if(gateMode==="read"){paintList();showRead(i)}else{cur=i;playSeg(i)}}
+    else status("বিজ্ঞাপন এখন পাওয়া যাচ্ছে না। একটু পরে আবার চেষ্টা করো।");
+    return}
   A.pause();musicFade(false);
   status("বিজ্ঞাপন আসছে। একটু অপেক্ষা করো।");
-  let ok=false;
-  try{ok=await ads.watch()}catch(e){ok=false}
+  let ok=false,why="";
+  try{
+    const r=await Promise.race([ads.watch(),new Promise(function(res){setTimeout(function(){res("timeout")},75000)})]);
+    ok=(r===true);if(r==="timeout")why="timeout";
+  }catch(e){ok=false;why="err"}
+  if(!ok&&ALLOW_WITHOUT_AD&&(why==="timeout"||why==="err"||adUnavailable())){ok=true;status("এখন বিজ্ঞাপন পাওয়া যাচ্ছে না, তাই "+sg.title+" বিনা বিজ্ঞাপনেই খুলে দেওয়া হলো।")}
   if(ok){
     const l=unlocked();if(l.indexOf(sg.key)<0){l.push(sg.key);s_(unlockKey(),l)}
     hideGate();
@@ -336,6 +383,7 @@ $("mpPlay").onclick=function(){
   if(!DATA){status("এখনো বুলেটিন নেই।");return}
   if(playing){pauseAll("পজ করা হয়েছে।");return}
   if(cur<0){const f=DATA.segments.findIndex(function(sg,i){return hasAudio(i)});if(f<0){status("অডিও এখন নেই।");return}playSeg(f);return}
+  if(!A.src&&cur>=0&&DATA.segments[cur]&&DATA.segments[cur].script){playSeg(cur);return}
   playSeg(cur,true);
 };
 $("mpBack").onclick=function(){if(A.src){A.currentTime=Math.max(0,A.currentTime-10);status("১০ সেকেন্ড পিছনে গেছে।")}};
