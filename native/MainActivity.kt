@@ -6,7 +6,14 @@ import android.net.Uri
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.graphics.Color
+import android.view.Gravity
+import android.view.ViewGroup
 import android.view.WindowManager
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -25,6 +32,10 @@ class MainActivity : Activity() {
     private val pending = ConcurrentHashMap<String, String>()
     private var uttCounter = 0
     private lateinit var ads: AdHelper
+    private lateinit var root: FrameLayout
+    private var srcPane: LinearLayout? = null
+    private var srcWeb: WebView? = null
+    private var srcUrl: String = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -32,7 +43,9 @@ class MainActivity : Activity() {
         ads = AdHelper(this) { cid, json -> resolve(cid, json) }
         ads.init()
         web = WebView(this)
-        setContentView(web)
+        root = FrameLayout(this)
+        root.addView(web, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        setContentView(root)
         val s = web.settings
         s.javaScriptEnabled = true
         s.domStorageEnabled = true
@@ -130,6 +143,16 @@ class MainActivity : Activity() {
                         runOnUiThread { reject(id, e.toString()) }
                     }
                 }.start()
+            }
+            "openSource" -> {
+                val u = if (args.isNull(0)) "" else args.optString(0, "")
+                val t = if (args.isNull(1)) "" else args.optString(1, "")
+                if (u.startsWith("http")) {
+                    openSourcePane(u, t)
+                    resolve(id, "true")
+                } else {
+                    resolve(id, "false")
+                }
             }
             "adLoad" -> ads.load(if (args.isNull(0)) "" else args.optString(0, ""), id)
             "adShow" -> ads.show(id) {
@@ -274,7 +297,75 @@ class MainActivity : Activity() {
     }
 
     @Deprecated("Deprecated in Java")
+    private fun closeSourcePane() {
+        val p = srcPane ?: return
+        srcWeb?.let {
+            it.stopLoading()
+            it.loadUrl("about:blank")
+            it.destroy()
+        }
+        root.removeView(p)
+        srcPane = null
+        srcWeb = null
+    }
+
+    private fun openSourcePane(url: String, title: String) {
+        closeSourcePane()
+        srcUrl = url
+        val pane = LinearLayout(this)
+        pane.orientation = LinearLayout.VERTICAL
+        pane.setBackgroundColor(Color.parseColor("#0B1020"))
+        val bar = LinearLayout(this)
+        bar.orientation = LinearLayout.HORIZONTAL
+        bar.gravity = Gravity.CENTER_VERTICAL
+        bar.setPadding(12, 12, 12, 12)
+        val close = Button(this)
+        close.text = "✖ বন্ধ করুন"
+        close.contentDescription = "মূল খবর বন্ধ করে অ্যাপে ফিরুন"
+        close.setOnClickListener { closeSourcePane() }
+        val ext = Button(this)
+        ext.text = "ব্রাউজারে খুলুন"
+        ext.contentDescription = "এই খবর ব্রাউজারে খুলুন"
+        ext.setOnClickListener {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(srcUrl)))
+            } catch (e: Exception) {
+            }
+        }
+        val tv = TextView(this)
+        tv.text = title
+        tv.setTextColor(Color.WHITE)
+        tv.textSize = 14f
+        tv.maxLines = 2
+        tv.setPadding(12, 0, 12, 0)
+        bar.addView(close)
+        bar.addView(tv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        bar.addView(ext)
+        val w = WebView(this)
+        w.settings.javaScriptEnabled = true
+        w.settings.domStorageEnabled = true
+        w.webChromeClient = WebChromeClient()
+        w.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                val sc = request?.url?.scheme ?: return false
+                return !(sc == "http" || sc == "https")
+            }
+        }
+        pane.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        pane.addView(w, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        root.addView(pane, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        srcPane = pane
+        srcWeb = w
+        w.loadUrl(url)
+        close.requestFocus()
+    }
+
     override fun onBackPressed() {
+        if (srcPane != null) {
+            val w = srcWeb
+            if (w != null && w.canGoBack()) w.goBack() else closeSourcePane()
+            return
+        }
         if (web.canGoBack()) web.goBack() else super.onBackPressed()
     }
 
