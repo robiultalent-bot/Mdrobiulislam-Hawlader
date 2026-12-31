@@ -64,7 +64,15 @@ const hasNT=()=>{try{return typeof NT!=="undefined"&&typeof ntCall==="function"&
 async function ensureTts(){
   try{if(hasNT()&&!NT.on&&typeof ntAvail==="function"&&ntAvail()&&typeof ntInit==="function")await ntInit(S.eng||"")}catch(e){}
 }
+let duckT=0;
+function duck(t){
+  try{if(!bus||!AC)return;const n=AC.currentTime,ms=Math.min(9000,900+String(t||"").length*85);
+    bus.gain.cancelScheduledValues(n);bus.gain.setTargetAtTime(0.18,n,0.05);
+    clearTimeout(duckT);duckT=setTimeout(()=>{try{bus.gain.setTargetAtTime(1,AC.currentTime,0.4)}catch(e){}},ms);
+  }catch(e){}
+}
 function say(t,en){
+  duck(t);
   try{if(hasNT()&&NT.on){
     const p=ntPayload(t,en?1:0);
     if(!en&&S.vo&&S.vo.name){p.lang=S.vo.lang;p.voice={name:S.vo.name,locale:S.vo.lang}}
@@ -141,7 +149,7 @@ function engineStart(){
   const a=ac();if(!a||eng||!BUF[CARS[S.car].eng])return;
   try{
     const o=out(),mk=(name,vol,rate)=>{const s=a.createBufferSource(),g=a.createGain();s.buffer=BUF[name];s.loop=true;s.playbackRate.value=rate;g.gain.value=vol;s.connect(g);g.connect(o);s.start();return{s,g}};
-    eng={e:mk(CARS[S.car].eng,0.55,0.8)};
+    eng={e:mk(CARS[S.car].eng,0.3,0.8)};
     if(BUF.wind)eng.w=mk("wind",0.0,1);
     if(BUF.road)eng.r=mk("road",0.0,1);
   }catch(e){eng=null}
@@ -151,8 +159,8 @@ function engineSet(rev,wind){
   try{
     const t=AC.currentTime;
     eng.e.s.playbackRate.setTargetAtTime(rev,t,0.25);
-    if(eng.w)eng.w.g.gain.setTargetAtTime(0.05+0.35*wind,t,0.4);
-    if(eng.r)eng.r.g.gain.setTargetAtTime(0.05+0.3*wind,t,0.4);
+    if(eng.w)eng.w.g.gain.setTargetAtTime(0.03+0.18*wind,t,0.4);
+    if(eng.r)eng.r.g.gain.setTargetAtTime(0.03+0.15*wind,t,0.4);
   }catch(e){}
 }
 function engineStop(){try{if(eng){["e","w","r"].forEach(k=>{if(eng[k])try{eng[k].s.stop()}catch(e){}});eng=null}}catch(e){eng=null}}
@@ -541,6 +549,7 @@ function drawRun(){
 function go(l){
   if(!R||R.paused||R.lane===l)return;
   R.lane=l;tone(440+l*110,0.1,l-1,0.1,"sine");buzz(15);
+  sayG(isEn()?["Left lane","Middle lane","Right lane"][l]:["বাঁ লেন","মাঝের লেন","ডান লেন"][l]);
 }
 function honk(){
   hornSound(hornFor());
@@ -570,7 +579,8 @@ function phrase(items,cur){
     pk.forEach(i=>parts.push(en?(items[i].t==="c"?"There are coins in "+L[i]+".":"There is a shield in "+L[i]+"."):L[i]+" "+nm(items[i])+" আছে।"));
     if(!parts.length)parts.push(en?"The road is clear.":"রাস্তা ফাঁকা, চালিয়ে যান।");
   }
-  return parts.slice(0,2).join(" ");
+  const me=en?"You are in "+L[cur]+". ":"আপনি "+L[cur]+" আছেন। ";
+  return (items[cur]&&items[cur].t==="o"?"":me)+parts.slice(0,2).join(" ");
 }
 function tick(){
   if(!R||R.paused)return;

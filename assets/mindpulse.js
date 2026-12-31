@@ -27,7 +27,7 @@ const s_=function(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
 /* ---------- ভাষা (ফোনের ভাষা অনুযায়ী শুরু, সেটিংসে বদলানো যায়) ---------- */
 const HI="०१२३४५६७८९";
 function detectLang(){const l=String((navigator.languages&&navigator.languages[0])||navigator.language||"en").toLowerCase();return l.indexOf("bn")===0?"bn":l.indexOf("hi")===0?"hi":"en"}
-let LANG=g("mp_lang",null)||detectLang();
+let LANG=(function(){try{const u=localStorage.getItem("lom_uilang");if(u==="bn"||u==="en"||u==="hi")return u}catch(e){}return g("mp_lang",null)||detectLang()})();
 const num=function(n){return String(n).replace(/\d/g,function(d){return LANG==="bn"?BN[d]:LANG==="hi"?HI[d]:d})};
 const D={
 "মাইন্ডপালস নিউজ":["MindPulse News","माइंडपल्स न्यूज़"],
@@ -228,7 +228,7 @@ const hb=document.createElement("button");
 hb.className="lzBig";hb.id="mpHome";hb.setAttribute("data-go","news");
 hb.innerHTML="📰 মাইন্ডপালস নিউজ";
 hb.setAttribute("aria-label","মাইন্ডপালস নিউজ");
-if(exploreBtn)home.insertBefore(hb,exploreBtn);else home.appendChild(hb);
+if(exploreBtn)exploreBtn.insertAdjacentElement("afterend",hb);else home.appendChild(hb);
 
 /* ---------- অবস্থা ---------- */
 let DATA=null,cur=-1,filter="all",playing=false,pendingNew=null,loadedAt=0,seekDrag=false;
@@ -246,8 +246,10 @@ function applyStaticLite(){}
 function setLang(l){
   LANG=l;s_("mp_lang",l);applyStatic();paintMusic();
   if(DATA){paintAll();$("mpMeta").textContent=metaText(false)}else{$("mpEd").textContent=t("বুলেটিন লোড হচ্ছে…")}
-  status(t("ভাষা বদলানো হয়েছে: বাংলা।"));
+  status(LANG==="bn"?"ভাষা বদলানো হয়েছে: বাংলা।":LANG==="hi"?"भाषा बदल गई: हिन्दी।":"Language changed: English.");
+  try{window.__UIL&&window.__UIL.get()!==l&&window.__UIL.set(l)}catch(e){}
 }
+window.__MP_SET=function(l){if(l!==LANG)setLang(l)};
 const A=new Audio();A.preload="auto";
 const status=function(m){const e=$("mpStatus");if(e)e.textContent=m};
 const unlockKey=function(){return "mp_unl_"+(DATA?DATA.id:"x")};
