@@ -46,7 +46,7 @@ function logEv(ev,r){
 let lastTry=0;
 async function ready(){
   if(!native())return true;
-  for(let i=0;i<3;i++){
+  for(let i=0;i<4;i++){
     let res=null;
     try{res=await live(nat("adLoad",unit()))}catch(e){res="exc"}
     logEv("load",res);
@@ -55,9 +55,10 @@ async function ready(){
   }
   return false;
 }
+let loadedOk=false;
 function preload(){
-  if(!native()||Date.now()-lastTry<20000)return;lastTry=Date.now();
-  try{Promise.resolve(nat("adLoad",unit())).then(r=>{logEv("load",r)}).catch(()=>0)}catch(e){}
+  if(!native()||Date.now()-lastTry<15000)return;lastTry=Date.now();
+  try{Promise.resolve(nat("adLoad",unit())).then(r=>{loadedOk=(r===true);logEv("load",r)}).catch(()=>0)}catch(e){}
 }
 async function watch(){
   try{cancelVoice()}catch(e){}
@@ -67,7 +68,7 @@ async function watch(){
   try{ok=(await live(nat("adShow")))===true}catch(e){}
   logEv("show",ok);
   try{AC&&AC.resume()}catch(e){}
-  lastTry=0;preload(); // পরের অ্যাড আগেই লোড
+  loadedOk=false;lastTry=0;preload(); // পরের অ্যাড আগেই লোড
   return ok;
 }
 async function gate(l){
@@ -88,7 +89,7 @@ async function gate(l){
 }
 const _rl=runLevel;
 runLevel=function(l){return gate(l).then(()=>_rl(l))};
-if(native()){setTimeout(preload,3000);setInterval(preload,120000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)preload()})}
+if(native()){setTimeout(preload,3000);setInterval(function(){if(!loadedOk)preload()},30000);setInterval(preload,180000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)preload()})}
 
 window.__LOM_ADS={get coins(){return coins},setCoins(n){coins=n;save();paint()},gate,watch,preload,cfg:{TEST,FREE,COST,PER_AD}};
 })();

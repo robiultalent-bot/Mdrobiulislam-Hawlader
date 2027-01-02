@@ -70,6 +70,8 @@ const D={
 "গেম ১: মনের আলো (Light of Mind)":["Game 1: Light of Mind","गेम 1: मन की रोशनी"],
 "ক্লাসিক সাইকোলজিক্যাল অডিও গেম, ডক্টর মায়ার সঙ্গে মাইন্ডফুলনেস যাত্রা।":["A classic psychological audio game: a mindfulness journey with Dr. Maya.","क्लासिक साइकोलॉजिकल ऑडियो गेम: डॉ. माया के साथ माइंडफुलनेस की यात्रा।"],
 "খেলো":["Play","खेलें"],
+"এই পাতা শুনুন":["Listen to this page","यह पेज सुनें"],
+"থামান":["Stop","रोकें"],
 "এমডি রবিউল ইসলাম হাওলাদার":["Md Robiul Islam Hawlader","एमडी रबिउल इस्लाम हाओलादार"]
 };
 const store=new WeakMap(),outv=new WeakMap();
@@ -154,8 +156,36 @@ function order(){
   if(gm&&ref.nextElementSibling!==gm)ref.insertAdjacentElement("afterend",gm);
 }
 
+/* এই পাতা শুনুন: দেখা যাচ্ছে এমন পাতার লেখা ফোনের কণ্ঠে পড়ে শোনায় */
+let speaking=false;
+function stopSay(){speaking=false;try{if(typeof NT!=="undefined"&&NT.on&&typeof ntCall==="function")ntCall("ttsStop",null)}catch(e){}try{speechSynthesis.cancel()}catch(e){}}
+function pageText(){
+  const pg=[].slice.call(document.querySelectorAll("#lzApp .lzPg")).filter(function(x){return !x.hidden&&x.offsetParent!==null})[0];
+  if(!pg)return "";
+  const c=pg.cloneNode(true);c.querySelectorAll("button,script,style,.lzListen,input,textarea,audio").forEach(function(n){n.remove()});
+  return (c.innerText||c.textContent||"").replace(/\s+/g," ").trim().slice(0,2500);
+}
+function readPage(){
+  const t=pageText();if(!t)return;
+  const lang=UL==="en"?"en-US":UL==="hi"?"hi-IN":"bn-BD";
+  try{
+    if(typeof NT!=="undefined"&&NT.on&&typeof ntCall==="function"&&typeof ntPayload==="function"){
+      const p=ntPayload(t,UL==="en"?1:0);if(UL!=="en")p.lang=lang;ntCall("ttsSpeak",p).catch(function(){});speaking=true;return}
+  }catch(e){}
+  try{const u=new SpeechSynthesisUtterance(t);u.lang=lang;u.onend=function(){speaking=false;setBtn()};speechSynthesis.cancel();speechSynthesis.speak(u);speaking=true}catch(e){}
+}
+function setBtn(){document.querySelectorAll(".lzListen").forEach(function(b){b.textContent="🔊 "+(speaking?(UL==="bn"?"থামান":tr("থামান")||"Stop"):(UL==="bn"?"এই পাতা শুনুন":tr("এই পাতা শুনুন")||"Listen to this page"))})}
+function listenBtns(){
+  document.querySelectorAll("#lzApp .lzPg").forEach(function(pg){
+    if(pg.querySelector(".lzListen")||pg.id==="pg_news"||pg.id==="pg_home")return;
+    const bar=pg.querySelector(".lzBar");if(!bar)return;
+    const b=document.createElement("button");b.type="button";b.className="lzBtn s lzListen";b.style.minHeight="44px";b.textContent="🔊 এই পাতা শুনুন";
+    b.onclick=function(){if(speaking){stopSay();setBtn()}else{readPage();setBtn()}};
+    bar.insertAdjacentElement("afterend",b);
+  });
+}
 function boot(){
-  order();card();apply();
+  order();card();listenBtns();apply();
   const app=$("lzApp");if(!app)return;
   new MutationObserver(function(ms){
     if(busy)return;
@@ -164,9 +194,9 @@ function boot(){
     if(!ms.length)return;
     for(const m of ms){if(m.target&&m.target.id==="pg_home"||(m.target.parentNode&&m.target.parentNode.id==="pg_home"))o=true}
     if(o)order();
-    card();later();
+    card();listenBtns();later();
   }).observe(app,{childList:true,subtree:true,characterData:true});
-  let n=0;const iv=setInterval(function(){order();card();if(++n>40)clearInterval(iv)},500);
+  let n=0;const iv=setInterval(function(){order();card();listenBtns();if(++n>40)clearInterval(iv)},500);
 }
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",boot);else setTimeout(boot,0);
 }catch(err){try{console.error("UIL:",err)}catch(e){}}

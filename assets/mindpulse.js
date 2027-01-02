@@ -586,7 +586,8 @@ async function openSrc(i,k){
   if(!ok){try{window.open(x.l,"_blank")}catch(e){}}
 }
 function hideRead(){$("mpRead").hidden=true}
-function adUnavailable(){try{const st=JSON.parse(localStorage.getItem("lom_adstat")||"{}");return !!st.lastErr}catch(e){return false}}
+function adStreak(){return Number(g("mp_adfail",0))||0}
+function adUnavailable(){return adStreak()>=4}
 async function unlockAndPlay(i){
   const sg=DATA&&DATA.segments[i];if(!sg)return;
   const ads=window.__LOM_ADS;
@@ -601,8 +602,9 @@ async function unlockAndPlay(i){
     const r=await Promise.race([ads.watch(),new Promise(function(res){setTimeout(function(){res("timeout")},75000)})]);
     ok=(r===true);if(r==="timeout")why="timeout";
   }catch(e){ok=false;why="err"}
+  s_("mp_adfail",ok?0:adStreak()+1);
   try{const st=JSON.parse(localStorage.getItem("lom_adstat")||"{}");dlog("ad-"+(ok?"ok":"fail"),ok,"why="+why+" err="+(st.lastErr||"")+" load="+(st.load||0)+" show="+(st.show||0))}catch(e){}
-  if(!ok&&ALLOW_WITHOUT_AD&&(why==="timeout"||why==="err"||adUnavailable())){ok=true;status(t("এখন বিজ্ঞাপন পাওয়া যাচ্ছে না, তাই {0} বিনা বিজ্ঞাপনেই খুলে দেওয়া হলো।",sg.title))}
+  if(!ok&&ALLOW_WITHOUT_AD&&adUnavailable()){ok=true;status(t("এখন বিজ্ঞাপন পাওয়া যাচ্ছে না, তাই {0} বিনা বিজ্ঞাপনেই খুলে দেওয়া হলো।",sg.title))}
   if(ok){
     const l=unlocked();if(l.indexOf(sg.key)<0){l.push(sg.key);s_(unlockKey(),l)}
     hideGate();
